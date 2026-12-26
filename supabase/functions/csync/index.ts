@@ -615,6 +615,12 @@ Deno.serve(async (req) => {
     if (!d?.ok) await tgApi("revokeChatInviteLink", { chat_id: g, invite_link: l.result.invite_link });
     return json({ ok: !!d?.ok, told: !!d?.ok, error: d?.ok ? undefined : d?.description });
   }
+  if (body.action === "group_delete") { // حذف نهائي لمدى رسائل بكروب الطلاب (from إلى to، حد أعلى 100)، بطلب المالك وبالمفتاح السري بس
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    const g = (await setting("private_group")).match(/^-\d+$/)?.[0], a = Number(body.from), b = Number(body.to); if (!g || !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a <= 0 || b < a || b - a >= 100) return json({ error: "bad range" }, 400);
+    const r = await tgApi("deleteMessages", { chat_id: g, message_ids: Array.from({ length: b - a + 1 }, (_, i) => a + i) });
+    return json({ ok: !!r?.ok, from: a, to: b, error: r?.ok ? undefined : r?.description });
+  }
   if (body.action === "owner_text") { // رسالة نصية من البوت لحساب المالك وحده (ما تروح لكروب ولا لطالب)، بالمفتاح السري بس
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
     const { data: own } = await db.from("admins").select("tg_id").eq("role", "owner").gt("tg_id", 0).limit(1), text = String(body.text || "").trim(); if (!own?.[0] || !text || text.length > 4000) return json({ error: "bad request" }, 400);

@@ -85,7 +85,7 @@ header{padding:calc(env(safe-area-inset-top,0px) + 6px) 10px 6px;display:flex;fl
 .inst .y{background:#0e9f82;color:#fff}.inst .n{background:rgba(255,255,255,.12);color:#fff}
 
 /* ===== داخل تطبيق البوصلة (embed): ألوان التطبيق نفسه، بدون عنوان ===== */
-html.embed body{background:transparent}
+html.embed,html.embed body{background:transparent}
 html.embed .top{display:none}
 html.embed header{padding:2px 0 6px}
 html.embed .seg{background:var(--e-bg3,#ece5da)}
@@ -96,7 +96,7 @@ html.embed .card,html.embed .grp,html.embed .card p,html.embed .lst small,html.e
 html.embed .grp,html.embed .card p,html.embed .lst small,html.embed .card h2 .sub,html.embed .res small{opacity:.72}
 html.embed .row .go{background:var(--e-acc,var(--acc));border-color:var(--e-acc,var(--acc));color:var(--e-acct,#fff)}
 html.embed .stage{border-radius:18px!important;border:1px solid var(--e-line,var(--line))!important;background:#fbf7f3}
-html.embed .card{position:absolute;inset-inline:0;border-radius:18px 18px 0 0}
+html.embed .card{position:absolute;inset-inline:0;border-radius:18px 18px 0 0;max-height:52vh}
 html.embed .inst{display:none}
 html.embed .steps{background:var(--e-bg3,#eef2ff);color:var(--e-text,#1e3a8a)}
 html.embed .steps b{color:inherit}
@@ -281,7 +281,9 @@ function fit(){ // الخريطة كاملة، بالمساحة اللي فوق 
   VB = { f: FL, x: (dd.w - w) / 2, y: (dd.h - vis) / 2, w, h }; applyVB(); }
 function applyVB(){ svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
   // داخل التطبيق: الخريطة كاملة (غير مكبّرة) ما تمسك اللمس العمودي، فالصفحة تنسحب بإصبع وحدة. إذا كبّرتها تمسك السحب لتحريكها
-  if (IS_EMBED) stage.style.touchAction = VB.w < D(F[FL]).w * 0.97 ? "none" : "pan-y"; }
+  if (IS_EMBED) { stage.style.touchAction = VB.w < D(F[FL]).w * 0.97 ? "none" : "pan-y"; embState(); } }
+// نخبر التطبيق بمكاننا (القاعة، الطريق، الطابق، التكبير) حتى يرجّعنا إله إذا انعادت الصفحة
+function embState(){ clearTimeout(embState.t); embState.t = setTimeout(() => { if (VB) parent.postMessage({ type: "map-state", st: { type: "restore", fl: FL, sel: SEL, rt: !!RT, from: FROM, vb: { ...VB }, zoom: VB.w < D(F[FL]).w * 0.97 } }, location.origin); }, 200); }
 function zoom(k, px, py){ const r = stage.getBoundingClientRect(); const fl = F[FL];
   const mx = VB.x + (px == null ? .5 : (px - r.left) / r.width) * VB.w, my = VB.y + (py == null ? .5 : (py - r.top) / r.height) * VB.h;
   const nw = Math.max(D(fl).w / 6, Math.min(D(fl).w * 1.6, VB.w / k)), s = nw / VB.w;
@@ -345,6 +347,7 @@ function guide(r){
   else txt = "";
   if (r.cat === "cyb" && r.f === "ground") txt += `<br>💡 غرف الأمن السيبراني تحت الدرج الشرقي.`;
   if (r.cat === "cyb" && r.f === "first") txt += `<br>💡 عند بداية النزول من الدرج تكون مختبرات الأمن السيبراني أمامك.`;
+  if (floors.length > 1) txt = txt.replace(/^([^]*?)<br>(<button id="nextF">[^]*?<\/button>)/, "$2<br>$1"); // الزر أول شي حتى يبين بالشاشات الصغيرة
   st.innerHTML = txt; st.classList.toggle("on", !!txt); requestAnimationFrame(() => { VB = null; fit(); });
   const nb = document.getElementById("nextF"); if (nb) nb.onclick = () => { FL = r.f; VB = null; draw(); focusRoom(r); };
   return p;
@@ -435,7 +438,10 @@ if (EMBED) {
   addEventListener("message", e => {
     if (e.origin !== location.origin) return; const m = e.data || {};
     if (m.type === "go") { const to = R[m.id] || findRoom(m.to); if (!to) return toast("ما لگينا «" + (m.to || "") + "» بالخريطة");
-      const fr = findRoom(m.from); FROM = fr ? fr.node : "ground:start"; select(to.id); const p = guide(to); if (m.walk && p) walk(p); }
+      const fr = findRoom(m.from); if (fr) FROM = fr.node; select(to.id); const p = guide(to); if (m.walk && p) walk(p); }
+    if (m.type === "here") hereMode(m.id);
+    if (m.type === "restore") { FROM = N[m.from] ? m.from : "ground:start"; if (R[m.sel]) { select(m.sel, true); if (m.rt) guide(R[m.sel]); }
+      setTimeout(() => { if (F[m.fl]) FL = m.fl; VB = null; draw(); if (m.vb && m.zoom) { const r = stage.getBoundingClientRect(); VB = { ...m.vb, f: FL, h: m.vb.w * r.height / Math.max(1, r.width) }; applyVB(); } }, 60); }
   });
   parent.postMessage({ type: "map-ready" }, location.origin);
 }

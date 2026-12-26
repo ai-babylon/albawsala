@@ -13659,7 +13659,7 @@ function openGlobalSearch(){
     MAP_ST.query = "";
     haptic();
     // الخريطة الظاهرة هي الجديدة (map/)، فلازم يوصلها الطلب حتى ترسم الطريق
-    const rm = all.find(r => r.id === rid), mapGo = () => { try { mapEmbedSend({ type: "go", id: { f_room1: "f_room", g_sw_coord: "g_swlounge" }[rid] || rid.replace("_lab", "").replace(/_(\d)$/, "$1"), to: rm.title || rm.name }); } catch(e){} };
+    const rm = all.find(r => r.id === rid), mapGo = () => { try { mapEmbedSend({ type: "go", id: mapEmbId(rid), to: rm.title || rm.name }); } catch(e){} };
     if (S.tab === "map" && !S.subject && window.MAP_API) {
       window.MAP_API.navigateToRoom(rid); mapGo();
     } else {
@@ -14344,12 +14344,12 @@ function openGlobalSearch(){
           </div>
         </details>
       `, (el, close) => {
-        el.querySelector("#miNav").onclick = () => { close(); navigateToRoom(rid); };
+        el.querySelector("#miNav").onclick = () => { close(); openRoomOnMap(rid); };
         el.querySelector("#miShare").onclick = () => { haptic(); shareRoomGuide(rm, null); };
         el.querySelector("#miHere").onclick = () => {
           haptic(); close();
           if (MAP_ST.targetId === rm.id) MAP_ST.targetId = null; // إذا هو نفسه الهدف، يعني وصل
-          setHere({ id: rm.id, node: rm.wp }, `📍 تمام، إنت يم ${rm.title || rm.sub || "هاي القاعة"}`);
+          setHere({ id: rm.id, node: rm.wp }, `📍 تمام، إنت يم ${rm.title || rm.sub || "هاي القاعة"}`); mapEmbedSend({ type: "here", id: mapEmbId(rm.id) });
         };
         el.querySelectorAll(".mi-sw").forEach(b => b.onclick = () => {
           pickedColor = b.dataset.hex;
@@ -16015,7 +16015,7 @@ new MutationObserver(() => syncBack()).observe(document.body, { childList: true 
       (S.announcements || []).slice(0, 40).forEach(a => (a.files || []).forEach(f => { if (f && f.k === "image" && f.url) urls.add(f.url); }));
       (S.posts || []).slice(0, 60).forEach(p => { if (p && p.type === "image" && p.url) urls.add(p.url); });
       const L = [...urls].filter(u => /^https:\/\/[^/]+supabase\.co\//.test(u)).slice(0, 80); let i = 0;
-      const step = () => { if (i >= L.length || document.hidden) return; fetch(L[i++], { credentials: "omit" }).catch(() => {}).finally(() => (window.requestIdleCallback || setTimeout)(step, 300)); };
+      const step = () => { if (i >= L.length || document.hidden) return; fetch(L[i++], { credentials: "omit" }).catch(() => {}).finally(() => setTimeout(step, 300)); };
       step(); };
     setTimeout(warmDisk, 8000); }
 
@@ -17058,30 +17058,42 @@ function mapEmbedSrc(){
     dark: document.documentElement.dataset.theme === "dark" ? 1 : 0 };
   return "./map/?embed=1&t=" + encodeURIComponent(JSON.stringify(t));
 }
-function mapEmbedSend(m){ const f = document.getElementById("mapEmbed"); if (!f) return;
-  const go = () => f.contentWindow && f.contentWindow.postMessage(m, location.origin);
-  if (f.dataset.ready) go(); else f.addEventListener("load", () => setTimeout(go, 400), { once: true }); }
-addEventListener("message", e => { if (e.origin === location.origin && e.data && e.data.type === "map-ready") { const f = document.getElementById("mapEmbed"); if (f) f.dataset.ready = "1"; } });
-{ const _r = render; render = function(){ const x = _r.apply(this, arguments);
+// st = آخر طلب أو آخر حالة للخريطة: إذا انعادت الصفحة ترجع الخريطة لنفس القاعة والطريق، والطلب ما يضيع إذا بعدها تتحمّل
+const MAPEMB = { st: null, tap: 0 };
+["pointerdown", "click", "keydown"].forEach(k => document.addEventListener(k, () => { MAPEMB.tap = Date.now(); }, true));
+// رقم القاعة بالخريطة القديمة ← رقمها بالجديدة
+const mapEmbId = rid => ({ f_room1: "f_room", g_sw_coord: "g_swlounge", g_sw_dept: "g_swd", g_phd: "g_grad2", g_net_emp1: "g_grad1", g_net_emp2: "g_exam", g_net_emp3: "g_netd", f_ai_dept: "f_ai" })[rid]
+  || String(rid).replace(/^f_doc_t(\d)$/, "f_doc$1").replace(/^f_doc_b(\d)$/, (_, n) => "f_doc" + (+n + 4)).replace("_lab", "").replace(/_(\d)$/, "$1");
+const mapEmbedShow = () => { const f = document.getElementById("mapEmbed"); if (f) f.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+function mapEmbedSend(m){ MAPEMB.st = m; const f = document.getElementById("mapEmbed");
+  if (f && f.dataset.ready) f.contentWindow.postMessage(m, location.origin); mapEmbedShow(); }
+addEventListener("message", e => { const f = document.getElementById("mapEmbed"), d = e.data; if (e.origin !== location.origin || !d || !f || e.source !== f.contentWindow) return;
+  if (d.type === "map-ready") { f.dataset.ready = "1"; if (MAPEMB.st) f.contentWindow.postMessage(MAPEMB.st, location.origin); }
+  if (d.type === "map-state" && d.st) { const p = MAPEMB.st; MAPEMB.st = d.st; if (d.st.sel && (!p || p.sel !== d.st.sel || p.rt !== d.st.rt)) mapEmbedShow(); } });
+{ const _r = render; render = function(){
+    // تحديث بالخلفية والطالب ديشوف طريقه: ما نعيد بناء الصفحة (چانت الخريطة تتحمّل من جديد والطريق يختفي)
+    if (S.tab !== "map") MAPEMB.st = null;
+    else if (!S.subject && MAPEMB.st && (MAPEMB.st.type === "go" || MAPEMB.st.sel || MAPEMB.st.zoom) && Date.now() - MAPEMB.tap > 1500 && document.getElementById("mapEmbed")) return;
+    const x = _r.apply(this, arguments);
     try { if (S.tab === "map" && !S.subject) {
       const host = document.getElementById("mpStageHost"); if (!host || document.getElementById("mapEmbed")) return x;
       // نخفي الخريطة القديمة (الكروت والطوابق والفلاتر) ونحط الجديدة مكانها
-      document.querySelectorAll(".map-toprow,#mpWings,#mpImgBtn,.mpcredov").forEach(el => el.style.display = "none");
-      host.innerHTML = `<iframe id="mapEmbed" title="خريطة الكلية" src="${mapEmbedSrc()}" allow="camera" style="display:block;width:100%;height:calc(100dvh - 210px);min-height:460px;border:0;border-radius:18px;background:transparent"></iframe>`;
+      document.querySelectorAll(".map-toprow,#mpWings,#mpImgBtn,.mpcredov,#mpNavBox").forEach(el => el.style.display = "none");
+      host.innerHTML = `<iframe id="mapEmbed" title="خريطة الكلية" src="${mapEmbedSrc()}" allow="camera" style="display:block;width:100%;height:calc(100dvh - 268px);min-height:430px;scroll-margin:8px 0 calc(env(safe-area-inset-bottom,0px) + 86px);border:0;border-radius:18px;background:transparent"></iframe>`;
       document.getElementById("mpHereBox")?.style.setProperty("display", "none");
       // أي زر «وجّهني» بقائمة القاعات جوه الخريطة ← يوجّه بالخريطة الجديدة
       const wrap = document.querySelector(".map-wrap");
       if (wrap && !wrap.dataset.embGo) { wrap.dataset.embGo = "1";
         wrap.addEventListener("click", ev => { const bt = ev.target.closest("button"); if (!bt || bt.id === "mpGoNext" || bt.id === "mpHop" || host.contains(bt) || !/وجّهني|وجهني|أرشدني|Guide me/.test(bt.textContent)) return;
           const row = bt.parentElement; const t = row && (row.querySelector("b")?.childNodes[0]?.textContent || row.querySelector("b")?.textContent || "").trim(); if (!t) return;
-          ev.stopImmediatePropagation(); ev.preventDefault(); mapEmbedSend({ type: "go", to: t }); host.scrollIntoView({ behavior: "smooth", block: "start" }); }, true); }
+          ev.stopImmediatePropagation(); ev.preventDefault(); mapEmbedSend({ type: "go", id: bt.dataset.navRid ? mapEmbId(bt.dataset.navRid) : "", to: t }); }, true); }
       // «وجّهني» لمحاضرتك الجاية و«وصّلني» بين قاعتين ← يرسم الطريق بالخريطة الجديدة
       const nb = document.getElementById("mpGoNext");
       if (nb) nb.onclick = ev => { ev.stopImmediatePropagation(); haptic && haptic();
-        const t = (nb.closest(".map-hero")?.querySelector("b")?.textContent || "").replace(/^.*?:\s*/, ""); mapEmbedSend({ type: "go", to: t }); host.scrollIntoView({ behavior: "smooth", block: "start" }); };
+        const t = (nb.closest(".map-hero")?.querySelector("b")?.textContent || "").replace(/^.*?:\s*/, ""); mapEmbedSend({ type: "go", to: t }); };
       const hb = document.getElementById("mpHop");
       if (hb) hb.onclick = ev => { ev.stopImmediatePropagation(); haptic && haptic();
-        const [fr, to] = (hb.closest(".map-hero")?.querySelector("b")?.textContent || "").split("←").map(z => z.trim()); mapEmbedSend({ type: "go", from: fr, to, walk: true }); host.scrollIntoView({ behavior: "smooth", block: "start" }); };
+        const [fr, to] = (hb.closest(".map-hero")?.querySelector("b")?.textContent || "").split("←").map(z => z.trim()); mapEmbedSend({ type: "go", from: fr, to, walk: true }); };
     } } catch(e){}
     return x; }; }
 // الصورتين الأصليتين بشيت (تكبير وتصغير)

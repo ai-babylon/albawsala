@@ -1,5 +1,5 @@
 // Service worker: يحفظ واجهة التطبيق حتى يفتح فوراً وبدون انتظار، ويحدّث بالخلفية بصمت
-const CACHE = "shoba-v119";
+const CACHE = "shoba-v120";
 // صور المحادثة (الصور والملصقات وصور الأعضاء) تنحفظ بذاكرة الجهاز وتبقى حتى لو تحدّث التطبيق
 const MEDIA = "shoba-media-v1", MEDIA_MAX = 2500;
 // المكتبات والخط (Supabase، تيليكرام، خط Readex): تنحفظ بالجهاز وتبقى، وتتحدث بالخلفية
@@ -12,7 +12,7 @@ self.addEventListener("install", (e) => {
   e.waitUntil(Promise.all([caches.open(CACHE).then((c) => c.addAll(SHELL)), caches.open(LIB).then((c) => Promise.all(LIBS.map((u) => c.match(u).then((h) => h || c.add(u).catch(() => {})))))]).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MEDIA && k !== LIB).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MEDIA && k !== LIB && !k.startsWith("map-")).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
   const req = e.request;

@@ -248,6 +248,24 @@ Deno.serve(async (req) => {
     bg((async () => { let n = 0; for (const t of (await targets()).filter((t) => forGrp({ groups }, t.grp))) if (await send(t, text)) n++; console.log("tell_groups", groups.join(""), n); })());
     return json({ ok: true, queued: true });
   }
+  if (body.action === "grp_move") { // قائمة القسم الرسمية تغيّرت: ينقل الطالب لكروبه الجديد ويوصله إشعار مباشرة، بالمفتاح السري بس
+    const { data: s } = await db.from("settings").select("value").eq("key", "sync_secret").maybeSingle();
+    if (!s?.value || body.secret !== s.value) return json({ error: "unauthorized" }, 401);
+    const SEC: Record<string, number> = { A: 1, B: 1, C: 2, D: 2, E: 3, F: 3 }, out: any[] = [];
+    for (const m of (Array.isArray(body.moves) ? body.moves : []).slice(0, 40)) {
+      const id = Number(m?.tg_id), g = String(m?.grp || ""); if (!id || !SEC[g]) { out.push({ id, r: "bad" }); continue; }
+      const { data: st } = await db.from("students").select("grp").eq("tg_id", id).maybeSingle();
+      if (!st || st.grp === g) { out.push({ id, r: st ? "same" : "none" }); continue; }
+      const { data: up } = await db.from("students").update({ grp: g, updated_at: new Date().toISOString() }).eq("tg_id", id).eq("grp", st.grp).select("tg_id");
+      if (!up?.length) { out.push({ id, r: "failed" }); continue; }
+      await db.from("grp_requests").delete().eq("tg_id", id);
+      if (SEC[st.grp] && SEC[st.grp] !== SEC[g]) await db.from("chat_subs").delete().eq("tg_id", id).eq("room", "sec:" + SEC[st.grp]);
+      const { data: push } = await db.from("push_subs").select("endpoint, p256dh, auth").eq("tg_id", id);
+      const ok = await send({ tg_id: id, tg: true, push: push || [] }, `🔄 تغيّرت مجموعتك إلى ${g}\nحسب القائمة الرسمية الجديدة من القسم، انتقلت من المجموعة ${st.grp} إلى المجموعة ${g} (الشعبة ${SEC[g]}).\nسيظهر لك في التطبيق جدول مجموعتك الجديدة ومواعيدها.\nإذا كان هناك خطأ فراسل ممثل شعبتك.`);
+      out.push({ id, r: "moved", from: st.grp, to: g, notified: ok });
+    }
+    return json({ ok: true, out });
+  }
   const user = (await verifyTelegram(body.initData)) || (await verifyWebToken(body.webToken));
   if (!user) return json({ error: "سجّل دخول أول" }, 403);
   try {

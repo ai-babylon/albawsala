@@ -265,7 +265,8 @@ async function mergeExams() {
   }
 }
 // ai.retry = Gemini كان مزدحم: المنشور ينزل بنص الدكتور، وكل مزامنة نعيد المحاولة (ساعة، وبعدها كل نص ساعة لحد يوم) ونعدّله بمكانه
-const canAsk = (r: any) => !r.ai || (r.ai.retry && r.ai.retry < 60 && Date.now() - r.ai.at > (r.ai.retry < 12 ? 4 : 29) * 60e3);
+const isApp = (r: any) => String(r.external_id || "").startsWith("app:"); // إعلان كتبه المالك بالتطبيق: ينزل بنصه مثل ما هو، بدون Gemini
+const canAsk = (r: any) => !isApp(r) && (!r.ai || (r.ai.retry && r.ai.retry < 60 && Date.now() - r.ai.at > (r.ai.retry < 12 ? 4 : 29) * 60e3));
 async function arrange(r: any, oauth: string) {
   if (!canAsk(r) || !oauth || PRIVATE_RE.test(r.title)) return false; // النتائج والحضور ما تروح للذكاء
   const links = linkMats(r), body = String(r.body || ""), pic = r.mats.find((m: Mat) => m.k === "file" && fileType(m.t) === "image" && driveId(m.url));
@@ -365,7 +366,7 @@ function channelText(r: any, s?: Sub) {
     r.due_at ? `🔔 آخر موعد: <b>${when(r.due_at)}</b>` : "",
     r.ai?.image && r.ai.image !== title ? `🖼️ الصورة: ${esc(r.ai.image)}` : "",
     points.join("\n\n"),
-    fold ? `💬 نص إعلان الدكتور:\n<blockquote expandable>${esc(body)}</blockquote>` : esc(body),
+    fold ? `💬 ${isApp(r) ? "نص الإعلان" : "نص إعلان الدكتور"}:\n<blockquote expandable>${esc(body)}</blockquote>` : esc(body),
     `<blockquote>${s?.teacher ? `🧑‍🏫 ${esc(s.teacher)}\n` : ""}🗓️ نُشر ${when(r.published_at)}${r.edited_at ? `\n✏️ عُدّل ${when(r.edited_at)}` : ""}</blockquote>`,
   ].filter(Boolean).join("\n\n");
 }
@@ -467,6 +468,36 @@ async function publishChannel(oauth: string, names: Map<string, Sub>, until: num
     await sleep(3100); // حد التلي 20 رسالة بالدقيقة للقناة
   }
 }
+// إعلان المالك من التطبيق: ينزل بالقناة ونسخة بكروب الطلاب خلال ثواني (الـ trigger ann_to_channel_t ينادي هنا)، وإذا تعدل يتعدل بمكانه
+async function publishApp(id: string) {
+  const [{ data: a }, { data: own }] = await Promise.all([db.from("announcements").select("*").eq("id", id).maybeSingle(), db.from("admins").select("tg_id, username").eq("role", "owner")]);
+  const mine = (own || []).some((o: any) => [String(o.username || "").toLowerCase(), String(o.tg_id)].includes(String(a?.created_by || "-").toLowerCase()));
+  if (!a || a.source || a.status !== "approved" || !mine) return { skipped: "not an owner announcement" };
+  if (a.groups?.length && !a.groups.some((g: string) => g === "A" || g === "B")) return { skipped: "other groups" }; // القناة والكروب لـ A و B
+  const ext = "app:" + a.id, find = async () => (await db.from("classroom_feed").select("*").eq("external_id", ext).maybeSingle()).data;
+  let old: any = await find();
+  if (old && !old.tg_msg && !old.err) { await sleep(5000); old = await find(); if (!old?.tg_msg) return { skipped: "in progress" }; }
+  const txt = { subject_id: a.subject_id, title: cut(String(a.title || "").trim(), 200), body: safeText(String(a.title || ""), String(a.body || "").trim()) || null };
+  if (old && !old.tg_msg) return { skipped: "queued" }; // فشل قبل: المزامنة تعيده
+  if (old && old.title === txt.title && (old.body || null) === txt.body && old.subject_id === txt.subject_id) return { skipped: "same" };
+  if (!old && older({ published_at: a.created_at }, 24)) return { skipped: "old" };
+  if (!old) {
+    const { data: got } = await db.from("classroom_feed").upsert({ external_id: ext, ann_id: a.id, ...txt, published_at: a.created_at, mats: [], done_at: new Date().toISOString() }, { onConflict: "external_id", ignoreDuplicates: true }).select("external_id");
+    if (!got?.length) return { skipped: "in progress" };
+  }
+  const r: any = { mats: [], tries: 0, tg_msg: null, grp_tg: null, ...old, ...txt, external_id: ext, ann_id: a.id, published_at: a.created_at, edited_at: old ? new Date().toISOString() : null, edit: null };
+  const { data: sb } = a.subject_id ? await db.from("subjects").select("name, teacher").eq("id", a.subject_id).maybeSingle() : { data: null as any };
+  const sub = sb ? { name: String(sb.name || ""), teacher: String(sb.teacher || "").trim() } : undefined, save = (x: any) => db.from("classroom_feed").update(x).eq("external_id", ext);
+  const m = await tgApi(r.tg_msg ? "editMessageText" : "sendMessage", { chat_id: await channelId(), ...(r.tg_msg ? { message_id: r.tg_msg } : {}), ...card(r, sub) });
+  if (!m?.ok && !(r.tg_msg && /not modified|not found/i.test(m?.description || ""))) {
+    console.error("csync app", ext, m?.description || "no response");
+    await save({ ...txt, edited_at: r.edited_at, err: cut(m?.description || "no response", 300), done_at: null }); return { queued: m?.description || "no response" }; // المزامنة الجاية تعيده
+  }
+  const group = (await setting("private_group")).match(/^-\d+$/)?.[0] || ""; // النص نظيف من الأسماء بـ safeText، فالنسختين نفس الشي
+  if (group) r.grp_tg = await mirrorGroup(group, r, sub).catch((e) => { console.error("csync mirror", e); return r.grp_tg ?? null; });
+  await save({ ...txt, edited_at: r.edited_at, tg_msg: r.tg_msg || m.result.message_id, grp_tg: r.grp_tg ?? null, err: null, done_at: new Date().toISOString() });
+  return { ok: true, edited: !!old, channel: r.tg_msg || m.result.message_id, group: r.grp_tg ?? null };
+}
 // ===== الخاص: قوائم النتائج الكاملة للكروب الخاص (grp=open)، والمنشور الموجه للمالك برسالة البوت (grp=me) =====
 // النص ينجاب من Classroom وقت الإرسال وما ينحفظ بالقاعدة. الكروب ينفحص كل مرة: إذا صار عام ما ننشر بيه أسماء
 async function privateGroup() {
@@ -548,6 +579,11 @@ Deno.serve(async (req) => {
     if (!c?.ok) return json({ error: c?.description || "channel failed" }, 502); // ما نزلت بالقناة: ما ندز للكروب حتى ما تختلف النسختين
     const m = g ? await tgApi("sendPhoto", { chat_id: g, photo: fid || url, ...extra }) : null;
     return json({ channel: c.result?.message_id, group: m?.ok ? m.result?.message_id : null, group_error: m && !m.ok ? m.description : undefined });
+  }
+  if (body.action === "app_ann") { // إعلان المالك من التطبيق للقناة والكروب، بالمفتاح السري بس
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    if (!/^[0-9a-f-]{36}$/i.test(String(body.id || ""))) return json({ error: "bad id" }, 400);
+    return json(await publishApp(String(body.id)));
   }
   if (body.action === "group_copy") { // نسخ منشورات نازلة بالقناة (قبل الربط) لكروب الطلاب، بالمفتاح السري بس
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);

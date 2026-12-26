@@ -601,7 +601,7 @@ Deno.serve(async (req) => {
   if (body.action === "group_text") { // رسالة نصية من البوت لكروب الطلاب الخاص بس (ما تنزل بالقناة)، بالمفتاح السري بس
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
     const g = (await setting("private_group")).match(/^-\d+$/)?.[0], text = String(body.text || "").trim(); if (!g || !text || text.length > 4000) return json({ error: "bad request" }, 400);
-    const edit = Number(body.edit) || 0, m = await tgApi(edit ? "editMessageText" : "sendMessage", { chat_id: g, ...(edit ? { message_id: edit } : {}), text, parse_mode: "HTML", link_preview_options: { is_disabled: true } }); // edit = message id to change in place
+    const edit = Number(body.edit) || 0, reply = Number(body.reply) || 0, m = await tgApi(edit ? "editMessageText" : "sendMessage", { chat_id: g, ...(edit ? { message_id: edit } : reply ? { reply_parameters: { message_id: reply } } : {}), text, parse_mode: "HTML", link_preview_options: { is_disabled: true } }); // edit = message id to change in place, reply = message id to answer
     return json({ ok: !!m?.ok, id: m?.result?.message_id, chat: m?.result?.chat?.title, error: m?.ok ? undefined : m?.description });
   }
   if (body.action === "group_invite") { // البوت ما يكدر يضيف أحد بيده: يدز للطالب (A/B أو ممثل) رابط دخول لشخص واحد ينتهي بعد أسبوع مع السبب. بالمفتاح السري بس

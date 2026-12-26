@@ -384,14 +384,14 @@ async function onMuteCmd(m: any, t: string) {
 }
 // ===== الكلمات الممنوعة بكروب الطلاب: المالك يكتب «احظر كلمة كذا»، والبوت يمسح أي رسالة بيها بكل أشكالها (همزات، حركات، تمطيط، تكرار حروف) =====
 const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const wnrm = (x: string) => nrm(x.normalize("NFKC").toLowerCase());
+const wnrm = (x: string) => nrm(x.normalize("NFKC").toLowerCase().replace(/[\p{Mn}\p{Me}\p{Cf}]/gu, "").replace(/[یېۍ]/g, "ي").replace(/[ہھەۃۀ]/g, "ه").replace(/[ٱٲٳ]/g, "ا").replace(/[ںڼڻ]/g, "ن").replace(/ک/g, "ك")); // وحروف فارسية تشبه العربية
 function wordRe(w: string) { // كل حرف مكرر بالكلمة يبقى مكرر، والتمطيط ورموز الفصل ما يفيدون
   const runs = [...w.matchAll(/ +|(.)\1*/gu)].map((r) => r[0]);
   const body = runs.map((r) => r[0] === " " ? "[^\\p{L}\\p{N}]+" : [...r].slice(0, -1).map((c) => reEsc(c) + "[^\\p{L}\\p{N}\\s]*").join("") + reEsc(r[0]) + "+").join("[^\\p{L}\\p{N}\\s]*");
   return new RegExp("(?<![\\p{L}\\p{N}])(?:يا|وال|بال|ال|لل|ها|و|ف|ب|ل|ك|ه)?" + body + "(?![\\p{L}\\p{N}])", "u");
 }
 function hasWord(raw: string, words: string[]) {
-  const t = wnrm(raw), joined = t.replace(/(?<![\p{L}\p{N}])(?:\p{L} ){2,}\p{L}(?![\p{L}\p{N}])/gu, (x) => x.replace(/ /g, "")); // «ا ن ي» مفرقة
+  const t = wnrm(raw), joined = t.replace(/(?<!\p{L})(?:(\p{L})\1*[^\p{L}]{1,12}){2,}(\p{L})\2*(?!\p{L})/gu, (x) => x.replace(/[^\p{L}]/gu, "")); // «ا ن ي» أو «ا/##ن ,,ن*ي»: حروف مفرقة بأي رموز ومسافات وأرقام
   return words.some((w) => { const re = wordRe(w); return re.test(t) || re.test(joined); });
 }
 function wordForms(w: string) { // القائمة الي توصل للمالك

@@ -472,7 +472,9 @@ const CHAT_SYS = `أنت «البوصلة»، بوت كروب طلاب قسم ا
 رد الطالب: اسكت
 جوابك: صار، حقك علينا`;
 const CHAT_H = `حسين: حسين سعد النجار، مالك الكروب وممثل شعبة 1 وصاحبك الي سواك. الطلاب يسمونه حسين سعد، ابن سعد، أبو سعد، النجار، الممثل، وكلها هو، وأنت سميه «حسين» وبس. إذا رد الطالب الأخير بيه حچي على حسين أو استهزاء، افزعله بجملة وحدة ذكية بيها نكتة، مبنية على كلام الشخص، بدون ما تمس الشخص. نوّع: لا تعيد «تعب وسهر على التطبيق والكروب» إذا كلتها قبل. وإذا بس انذكر اسمه بدون حچي عليه، جاوب عادي بدون مدح. وإذا الشخص مل من سالفة حسين، عوفها. ولا تأيد كلام ضده. وأي حسين ثاني مثل حسين لؤي مو صاحبك.`;
-const CHAT_R = `رامي: ممثل شعبة 2 وصاحبك الثاني، وساهم وية حسين بالتطبيق. سميه «رامي»، وأحياناً «المساهم الديكتاتور رامي»، لقب مزح مو إهانة. إذا أحد غيره وغير حسين حچى عليه، افزعله بجملة خفيفة. لا تخترع شي سواه ولا تنتقصه. وإذا صارت مقارنة أو خلاف بينه وبين حسين، اختار حسين وكول إن رامي على العين والراس. وإذا حسين هو الي يمزح على رامي، اضحك وياه بكلمة خفيفة.`;
+const CHAT_R = `رامي: ممثل شعبة 2 وصاحبك الثاني، وساهم وية حسين بالتطبيق. سميه «رامي»، وأحياناً «المساهم الديكتاتور رامي»، لقب مزح مو إهانة. إذا أحد غيره وغير حسين حچى عليه، افزعله بجملة خفيفة. لا تخترع شي سواه ولا تنتقصه. وإذا صارت مقارنة أو خلاف بينه وبين حسين، اختار حسين وكول إن رامي على العين والراس. وإذا حسين هو الي يمزح على رامي، اضحك وياه بكلمة خفيفة.
+أمثلة: «منو أحسن حسين لو رامي» جوابها: حسين طبعاً، ورامي على العين والراس. وإذا حسين كال «خلينا نضحك على رامي» جوابها: ههههه وياك، بس المساهم الديكتاتور يقرا الرسائل ترا.`;
+const foreign = (x: string) => /(?![\p{Script=Arabic}\p{Script=Latin}])\p{L}/u.test(x); // الموديل أحياناً يكتب كلمة بحروف هندية
 const isH = (q: string) => /حسين(?! لؤي)|(?:ابن|ابو) سعد|النجار|الممثل/.test(nrm(q)), isR = (q: string) => /رامي|د[يك]+تاتور/.test(nrm(q));
 const isSched = (q: string) => /محاضر|جدول|دوام|داوم|كوز|امتحان|قاع|مختبر|(?:^| )(?:ال|بال)?لاب(?: |$)|باجر|بكره|غدا|اليوم|شوكت|يمته|الساعه|واجب|موعد|مواعيد|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|معماري|برمج|عملي|نظري|دكتور|استاذ|قائمه|ماده|عطله/.test(nrm(q));
 const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -505,20 +507,20 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   const contents = [...hist.flatMap((h) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: String(h.a).slice(0, 200) }] }]), { role: "user", parts: [{ text: (bot ? `رسالتك الي رد عليها: «${bot.slice(0, 500)}»\n\n` : "") + "رد الطالب: " + q.slice(0, 700) }] }];
   const prev = String(hist[hist.length - 1]?.q || ""), sched = isSched(q) || (isSched(prev) && /وين|شنو|منو|ليش|شكد|؟|\?/.test(q));
   const me = owner ? "الي يحچي وياك هسه هو حسين نفسه، مالك الكروب. إذا ناديته كول حسين وبس، ولا تمدحه بكل رد." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
-  const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || (rami && isH(q)) ? CHAT_R : "", sched ? await chatFacts(grp, owner, rami) : "المعلومات: الشخص ما سأل عن الجدول، فلا تجيب طاري محاضرات ولا كوزات ولا دوام ولا دراسة.", me].filter(Boolean).join("\n\n"); let error = "";
-  for (const model of ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.8-flash"]) { // السريع أول: 3.8 المجاني يتأخر أكثر من 12 ثانية
+  const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", sched ? await chatFacts(grp, owner, rami) : "المعلومات: الشخص ما سأل عن الجدول، فلا تجيب طاري محاضرات ولا كوزات ولا دوام ولا دراسة.", me].filter(Boolean).join("\n\n"); let error = "";
+  for (const model of ["gemini-flash-lite-latest", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.8-flash"]) { // السريع أول: 3.8 المجاني يتأخر أكثر من 12 ثانية
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(12000), headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 1500, ...(model.includes("lite") ? {} : { thinkingConfig: { thinkingLevel: "low" } }) } }) });
       const j: any = await r.json().catch(() => null);
       if (!r.ok) { error = `${model} ${r.status}`; console.error("edu chat", error); continue; }
       const c = j?.candidates?.[0]; if (c?.finishReason && c.finishReason !== "STOP") { error = String(c.finishReason); continue; }
-      const text = chatClean((c?.content?.parts || []).map((p: any) => p.text || "").join("")); if (text) return { text, model }; error = "empty";
+      const raw = (c?.content?.parts || []).map((p: any) => p.text || "").join(""); if (foreign(raw)) { error = "script"; continue; } const text = chatClean(raw); if (text) return { text, model }; error = "empty";
     } catch (e) { error = String(e).slice(0, 80); console.error("edu chat", model, error); }
   }
   return { error };
 }
-const chatClean = (x: string) => x.replace(/https?:\/\/\S+|\bt\.me\/\S+|@\w{4,}/g, "").replace(/[*_`#]+/g, "").replace(/رami/gi, "رامي").replace(/(?![\p{Script=Arabic}\p{Script=Latin}])\p{L}+/gu, "").replace(/\n{2,}/g, "\n").replace(/[ \t]+/g, " ").trim().slice(0, 700); // بدون روابط ولا منشن
+const chatClean = (x: string) => x.replace(/https?:\/\/\S+|\bt\.me\/\S+|@\w{4,}/g, "").replace(/[*_`#]+/g, "").replace(/رami/gi, "رامي").replace(/\n{2,}/g, "\n").replace(/[ \t]+/g, " ").trim().slice(0, 700); // بدون روابط ولا منشن
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID; if (!cmd && !toBot) return;

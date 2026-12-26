@@ -486,12 +486,12 @@ async function chatFacts(grp: string, owner = false, rami = false) {
     db.from("timetable_changes").select("lecture_id, date, type, new_room, note").gte("date", iso).limit(30),
     db.from("exams").select("title, exam_at, location, kind, groups").eq("status", "approved").is("cancelled_at", null).gte("exam_at", now.toISOString()).lte("exam_at", new Date(now.getTime() + 14 * 86400e3).toISOString()).order("exam_at").limit(25)]);
   const today = bd.getUTCDay(), night = bd.getUTCHours() < 4, away = (d: number) => (d - today + 7) % 7;
-  const when = (d: number) => { const n = away(d); return n === 0 ? (night ? "هو «باجر» بكلام الطلاب هسه" : "اليوم") : n === 1 ? (night ? "الي بعده" : "باجر") : `بعد ${n} أيام، مو باجر`; };
+  const when = (d: number, n = away(d)) => { return n === 0 ? (night ? "هو «باجر» بكلام الطلاب هسه" : "اليوم") : n === 1 ? (night ? "الي بعده" : "باجر") : `بعد ${n} أيام، مو باجر`; };
   const gs = (g: any) => { const x = (Array.isArray(g) ? g : ["A", "B"]).filter((y: string) => y === "A" || y === "B"); return x.length === 2 ? "A وB" : x[0] || ""; };
   const own = (g: any) => (grp !== "A" && grp !== "B") || !g?.length || g.includes(grp); // كروب الشخص بس، حتى ما يخلط مواعيد الكروبين
   const T = (tt || []).filter((l: any) => own(l.groups)).sort((x: any, y: any) => away(x.day) - away(y.day) || String(x.start_time).localeCompare(String(y.start_time))).map((l: any) => `- ${DAYS[l.day] || l.day} (${when(l.day)}) ${l.start_time}-${l.end_time} | كروب ${gs(l.groups)} | ${l.course} ${l.kind === "practical" ? "عملي" : "نظري"} | ${l.room || "القاعة غير محددة"} | ${l.teacher || ""}`);
   const C = (ch || []).map((c: any) => { const l = (tt || []).find((x: any) => x.id === c.lecture_id && own(x.groups)); return l ? `- ${c.date}: ${l.course} ${gs(l.groups)}: ${c.type} ${c.new_room || ""} ${c.note || ""}` : ""; }).filter(Boolean);
-  const E = (ex || []).filter((e: any) => !e.groups?.length || (gs(e.groups) && own(e.groups))).map((e: any) => `- ${f(new Date(e.exam_at), { weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" })} | كروب ${gs(e.groups?.length ? e.groups : null)} | ${e.title}${e.location ? " | " + e.location : ""}`);
+  const E = (ex || []).filter((e: any) => !e.groups?.length || (gs(e.groups) && own(e.groups))).map((e: any) => `- ${f(new Date(e.exam_at), { weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" })} | ${when(0, Math.round((Date.parse(new Date(Date.parse(e.exam_at) + 3 * 3600e3).toISOString().slice(0, 10)) - Date.parse(iso)) / 86400e3))} | كروب ${gs(e.groups?.length ? e.groups : null)} | ${e.title}${e.location ? " | " + e.location : ""}`);
   return `المعلومات
 الآن: ${f(now, { weekday: "long", day: "numeric", month: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}. ${night ? `الوقت بعد نص الليل، فـ«باجر» بكلام الطلاب يعني ${DAYS[today]} هذا النهار` : `اليوم ${DAYS[today]}، وباجر ${DAYS[(today + 1) % 7]}`}. لا تسمي أي يوم ثاني «باجر».
 كروب الشخص: ${grp === "A" || grp === "B" ? grp : "غير معروف، فاذكر A وB"}${grp === "A" || grp === "B" ? " (المعلومات جوه لكروبه بس)" : ""}${owner ? "\nالي يحچي وياك هسه هو حسين نفسه، صاحبك ومالك الكروب. إذا ناديته كول حسين وبس." : rami ? "\nالي يحچي وياك هسه هو رامي نفسه، صاحبك الثاني. إذا ناديته كول رامي وبس." : ""}
@@ -501,6 +501,11 @@ ${T.join("\n") || "غير متوفر"}
 ${C.join("\n") || "لا يوجد"}
 الامتحانات والواجبات الجاية:
 ${E.join("\n") || "لا يوجد"}`;
+}
+// «باجر الثلاثاء» وباجر أحد: نشيل كلمة باجر إذا اليوم المكتوب وياها غلط
+function fixDay(x: string, now = Date.now()) {
+  const b = new Date(now + 3 * 3600e3), ok = nrm(DAYS[(b.getUTCDay() + (b.getUTCHours() < 4 ? 0 : 1)) % 7]).slice(2);
+  return x.replace(/(?:باجر|باچر|غداً|غدا|بكرة|بكره)(?:\s*[،,]?\s*)((?:يوم\s+)?(?:ال)?(أحد|احد|اثنين|إثنين|ثلاثاء|أربعاء|اربعاء|خميس|جمعة|جمعه|سبت))/g, (all, day, d) => nrm(d) === ok ? all : day);
 }
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false): Promise<{ text?: string; error?: string; model?: string }> {
   if (!GEMINI_KEY) return { error: "no key" };
@@ -515,7 +520,7 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
       const j: any = await r.json().catch(() => null);
       if (!r.ok) { error = `${model} ${r.status}`; console.error("edu chat", error); continue; }
       const c = j?.candidates?.[0]; if (c?.finishReason && c.finishReason !== "STOP") { error = String(c.finishReason); continue; }
-      const raw = (c?.content?.parts || []).map((p: any) => p.text || "").join(""); if (foreign(raw)) { error = "script"; continue; } const text = chatClean(raw); if (text) return { text, model }; error = "empty";
+      const raw = (c?.content?.parts || []).map((p: any) => p.text || "").join(""); if (foreign(raw)) { error = "script"; continue; } const text = fixDay(chatClean(raw)); if (text) return { text, model }; error = "empty";
     } catch (e) { error = String(e).slice(0, 80); console.error("edu chat", model, error); }
   }
   return { error };

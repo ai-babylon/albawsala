@@ -353,7 +353,7 @@ function parseMute(raw: string) {
   return { mute: !!c[1], hours, reason, who: rest.replace(/ (?:هذا|هاي|هذه|يا بوت|بوت)(?= |$)/g, "").trim() };
 }
 const durTxt = (h: number) => h === 0.5 ? "نصف ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h === 24 ? "يوم" : h === 48 ? "يومين" : h === 168 ? "أسبوع" : h % 24 === 0 ? `${h / 24} أيام` : `${h} ${h <= 10 ? "ساعات" : "ساعة"}`;
-const MUTE_HELP = "🔇 أوامر الكتم في مجموعة الطلاب (لك وحدك):\n\n• رد على رسالة الطالب واكتب: اكتم\n• أو بالمعرّف: اكتم @user يومين\n• أو بالاسم: اكتم حسين لؤي هلال 3 ساعات\n• مع سبب: اكتم @user يوم السبب ألفاظ غير لائقة\n• للفتح قبل الوقت: افتح الكتم (رد على رسالته)، أو افتح كتم @user\n\nإذا لم تكتب المدة فهي يوم واحد، والحد الأعلى أسبوع. يعلن البوت الكتم في المجموعة عند بدايته ونهايته، ويصل الطالب إشعار. كلمة «احظر» تعمل مثل «اكتم»: يبقى الطالب عضوًا يقرأ ولا يكتب.";
+const MUTE_HELP = "🔇 أوامر الكتم في مجموعة الطلاب (لك وحدك):\n\n• رد على رسالة الطالب واكتب: اكتم\n• أو بالمعرّف: اكتم @user يومين\n• أو بالاسم: اكتم حسين لؤي هلال 3 ساعات\n• مع سبب: اكتم @user يوم السبب ألفاظ غير لائقة\n• للفتح قبل الوقت: افتح الكتم (رد على رسالته)، أو افتح كتم @user\n\nإذا لم تكتب المدة فهي يوم واحد، والحد الأعلى أسبوع. يعلن البوت الكتم في المجموعة عند بدايته ونهايته، ويصل الطالب إشعار. كلمة «احظر» تعمل مثل «اكتم»: يبقى الطالب عضوًا يقرأ ولا يكتب.\n\n🚫 منع الكلمات:\n• احظر كلمة كذا (تُحذف كل رسالة فيها الكلمة)\n• افتح كلمة كذا\n• الكلمات الممنوعة";
 async function onMuteCmd(m: any, t: string) {
   const start = /^\/start(?:@\w+)?$/i.test(t), p = start ? null : parseMute(t); if (!start && !p) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "sync_secret"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
@@ -382,9 +382,64 @@ async function onMuteCmd(m: any, t: string) {
   const when = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(Number(r.until || 0) * 1000));
   await tgApi("sendMessage", { chat_id: m.chat.id, text: p.mute ? `🔇 تم كتم ${name} لمدة ${durTxt(p.hours)}\n\nالسبب: ${p.reason || "أسلوب حديث لا يناسب المجموعة"}\nينتهي الكتم: ${when}` : `🔊 أُلغي كتم ${name}، ويمكنه الكتابة الآن.` });
 }
+// ===== الكلمات الممنوعة بكروب الطلاب: المالك يكتب «احظر كلمة كذا»، والبوت يمسح أي رسالة بيها بكل أشكالها (همزات، حركات، تمطيط، تكرار حروف) =====
+const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wnrm = (x: string) => nrm(x.normalize("NFKC").toLowerCase());
+function wordRe(w: string) { // كل حرف مكرر بالكلمة يبقى مكرر، والتمطيط ورموز الفصل ما يفيدون
+  const runs = [...w.matchAll(/ +|(.)\1*/gu)].map((r) => r[0]);
+  const body = runs.map((r) => r[0] === " " ? "[^\\p{L}\\p{N}]+" : [...r].slice(0, -1).map((c) => reEsc(c) + "[^\\p{L}\\p{N}\\s]*").join("") + reEsc(r[0]) + "+").join("[^\\p{L}\\p{N}\\s]*");
+  return new RegExp("(?<![\\p{L}\\p{N}])(?:يا|وال|بال|ال|لل|ها|و|ف|ب|ل|ك|ه)?" + body + "(?![\\p{L}\\p{N}])", "u");
+}
+function hasWord(raw: string, words: string[]) {
+  const t = wnrm(raw), joined = t.replace(/(?<![\p{L}\p{N}])(?:\p{L} ){2,}\p{L}(?![\p{L}\p{N}])/gu, (x) => x.replace(/ /g, "")); // «ا ن ي» مفرقة
+  return words.some((w) => { const re = wordRe(w); return re.test(t) || re.test(joined); });
+}
+function wordForms(w: string) { // القائمة الي توصل للمالك
+  let out = [""]; const L = [...w];
+  L.forEach((c, i) => { const last = i === L.length - 1 || L[i + 1] === " ", first = i === 0 || L[i - 1] === " "; const o = c === "ا" && first ? ["ا", "أ", "إ", "آ"] : c === "ه" && last ? ["ه", "ة"] : c === "ي" && last ? ["ي", "ى"] : [c]; out = out.flatMap((p) => o.map((x) => p + x)).slice(0, 32); });
+  return out;
+}
+function parseWord(raw: string) {
+  const c = /^(?:يا بوت |بوت )?(?:((?:احظر|احضر|امنع) (?:ال)?(?:كلمه|كلمات) )|((?:(?:افتح|فك|الغ|الغي) (?:(?:ال)?(?:حظر|حضر|منع) )?|اسمح ب? ?)(?:ال)?(?:كلمه|كلمات) )|((?:ال)?(?:كلمات) (?:ال)?(?:ممنوعه|محظوره|محضوره)$))/.exec(wnrm(raw)); if (!c) return null;
+  const words = [...new Set(wnrm(raw).slice(c[0].length).split(/[,،\n]/).map((x) => x.replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 10);
+  return { op: c[1] ? "add" : c[2] ? "del" : "list", words };
+}
+async function wordsGet(): Promise<string[]> { const { data } = await db.from("settings").select("value").eq("key", "blocked_words").maybeSingle(); try { const a = JSON.parse(data?.value || "[]"); return Array.isArray(a) ? a.filter((x: any) => typeof x === "string" && x) : []; } catch { return []; } }
+async function wordsSet(op: string, words: string[], g: string) {
+  const cur = await wordsGet(), short = op === "add" ? words.filter((w) => w.replace(/ /g, "").length < 3) : [], ok = words.filter((w) => !short.includes(w));
+  const next = op === "add" ? [...new Set([...cur, ...ok])] : op === "del" ? cur.filter((w) => !ok.includes(w)) : cur;
+  if (next.length > 60) return { ok: false, text: "⚠️ القائمة ممتلئة (60 كلمة). احذف كلمة أولاً." };
+  if (op !== "list") { const { error } = await db.from("settings").upsert({ key: "blocked_words", value: JSON.stringify(next) }, { onConflict: "key" }); if (error) return { ok: false, text: "⚠️ لم تُحفظ الكلمة. أعد المحاولة بعد قليل." }; }
+  const bot: any = (await tgApi("getMe", {}))?.result, adm: any = bot && (await tgApi("getChatMember", { chat_id: g, user_id: bot.id }))?.result, can = !!adm?.can_delete_messages;
+  const warn = can ? "" : "\n\n⚠️ البوت لا يملك صلاحية «حذف الرسائل» في المجموعة. فعّلها من صلاحيات المشرف حتى يعمل المنع.";
+  const tail = short.length ? `\n\n⚠️ لم أمنع «${short.join("»، «")}» لأنها أقصر من 3 حروف وستحذف رسائل عادية.` : "";
+  if (op === "add" && ok.length && can) await tgApi("sendMessage", { chat_id: g, text: `🚫 كلمات ممنوعة في المجموعة\n\n${ok.flatMap(wordForms).join("، ").slice(0, 3000)}\n\nالمنع يشمل كل أشكالها: الحركات والهمزات، والتمطيط (ـــ)، وتكرار الحروف، والفصل بينها بنقاط أو مسافات.\n\nأي رسالة فيها إحدى هذه الكلمات تُحذف تلقائيًا.` }); // الإعلان بالكروب
+  if (op === "add") return { ok: !!ok.length, can, words: next, text: (ok.length ? `🚫 الكلمة ممنوعة في مجموعة الطلاب\n\n${ok.map((w) => `«${w}» بكل أشكالها:\n${wordForms(w).map((x) => "• " + x).join("\n")}`).join("\n\n")}\n\nوتشمل أيضًا: الحركات (فتحة، ضمة، كسرة، شدة)، والتمطيط (ـــ)، وتكرار الحروف، والفصل بينها بنقاط أو مسافات، ومعها «يا» أو «و» أو «ال».\n\nأي رسالة فيها الكلمة تُحذف فورًا، إلا رسائلك أنت.\nللإلغاء اكتب في المجموعة: افتح كلمة ${ok[0]}` : "لم تُمنع أي كلمة.") + tail + warn };
+  if (op === "del") return { ok: true, can, words: next, text: cur.length === next.length ? "⚠️ هذه الكلمة ليست في القائمة." : `✅ أُلغي منع «${ok.join("»، «")}».` };
+  return { ok: true, can, words: next, text: (next.length ? "🚫 الكلمات الممنوعة:\n" + next.map((w) => "• " + w).join("\n") : "لا توجد كلمات ممنوعة.") + warn };
+}
+// يرجع true إذا الرسالة خلصت هنا (أمر كلمات، أو انمسحت)
+async function onWords(m: any, t: string, edited = false) {
+  if (!["group", "supergroup"].includes(m?.chat?.type)) return false;
+  const txt = t || String(m.caption || ""), p = edited ? null : parseWord(t); if (!txt) return false;
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "blocked_words"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  if (S.private_group !== String(m.chat.id)) return false;
+  let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* قائمة تالفة: ما نمسح شي */ }
+  const hit = words.length > 0 && hasWord(txt, words); if (!p && !hit) return false;
+  if (m.sender_chat && m.sender_chat.id === m.chat.id) return false; // مشرف مخفي
+  const { data: a } = m.sender_chat ? { data: null } : await db.from("admins").select("role").eq("tg_id", m.from?.id).maybeSingle();
+  if (a?.role === "owner") {
+    if (!p) return false;
+    const r = p.op !== "list" && !p.words.length ? { text: "⚠️ اكتب الكلمة بعد الأمر، مثل: احظر كلمة كذا" } : await wordsSet(p.op, p.words, S.private_group);
+    await tgApi("sendMessage", { chat_id: m.from.id, text: r.text.slice(0, 4000) }); return true;
+  }
+  if (!hit) return false;
+  const d: any = await tgApi("deleteMessage", { chat_id: m.chat.id, message_id: m.message_id }); if (!d?.ok) console.error("edu word", d?.description);
+  return true;
+}
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { await onGroupCmd(m, t); return onMuteCmd(m, t); }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); return onMuteCmd(m, t); }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -426,6 +481,7 @@ async function mapDoc(user: any, P: any) {
 }
 
 async function onUpdate(u: any) {
+  if (u?.edited_message) { try { await onWords(u.edited_message, String(u.edited_message.text || "").trim(), true); } catch (e) { console.error(e); } return; } // تعديل الرسالة لإضافة كلمة ممنوعة
   if (u?.message) { try { await onMsg(u.message); } catch (e) { console.error(e); } return; }
   const cq = u?.callback_query; if (!cq) return;
   const m = /^edu:(yes|notyet|wrong)$/.exec(String(cq.data || ""));
@@ -451,14 +507,19 @@ Deno.serve(async (req) => {
   }
   let body: any = {};
   try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
-  if (["send", "ask", "report", "resend", "auto", "whinfo", "setwh", "reask"].includes(body.action)) {
+  if (["send", "ask", "report", "resend", "auto", "whinfo", "setwh", "reask", "words"].includes(body.action)) {
     const { data: s } = await db.from("settings").select("value").eq("key", "sync_secret").maybeSingle();
     if (!s?.value || body.secret !== s.value) return json({ error: "unauthorized" }, 401);
     if (body.action === "ask") return json({ ok: true, ...(await askAll()) });
     if (body.action === "reask") return json({ ok: true, ...(await askAll(true)) });
     if (body.action === "whinfo") { const r: any = await tgApi("getWebhookInfo", {}); const x = r?.result || {}; return json({ ok: !!r?.ok, url: x.url || "", pending: x.pending_update_count, last_error: x.last_error_message || "", allowed: x.allowed_updates || null }); }
-    if (body.action === "setwh") { const r: any = await tgApi("setWebhook", { url: Deno.env.get("SUPABASE_URL") + "/functions/v1/edu", secret_token: s.value, allowed_updates: ["callback_query", "message"], drop_pending_updates: false }); return json({ ok: !!r?.ok, description: r?.description }); }
+    if (body.action === "setwh") { const r: any = await tgApi("setWebhook", { url: Deno.env.get("SUPABASE_URL") + "/functions/v1/edu", secret_token: s.value, allowed_updates: ["callback_query", "message", "edited_message"], drop_pending_updates: false }); return json({ ok: !!r?.ok, description: r?.description }); }
     if (body.action === "report") return json(await report());
+    if (body.action === "words") { // نفس أمر المالك بالكروب: add / del / list، والقائمة توصله على الخاص
+      const { data: pg } = await db.from("settings").select("value").eq("key", "private_group").maybeSingle(), { data: own } = await db.from("admins").select("tg_id").eq("role", "owner").gt("tg_id", 0).limit(1);
+      const w = (Array.isArray(body.words) ? body.words : []).map((x: any) => wnrm(String(x)).replace(/[^\p{L}\p{N} ]/gu, "").trim()).filter(Boolean).slice(0, 10); if (!pg?.value || !["add", "del", "list"].includes(body.op) || (body.op !== "list" && !w.length)) return json({ error: "bad request" }, 400);
+      const r: any = await wordsSet(body.op, w, pg.value); if (body.tell && own?.[0]) r.told = !!(await tgApi("sendMessage", { chat_id: own[0].tg_id, text: r.text.slice(0, 4000) }))?.ok; return json(r);
+    }
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
     if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); return json({ ok: true, sent: r.sent, asked: q.sent }); }
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });

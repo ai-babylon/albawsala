@@ -598,6 +598,12 @@ Deno.serve(async (req) => {
     }
     return json({ result: out });
   }
+  if (body.action === "group_text") { // رسالة نصية من البوت لكروب الطلاب الخاص بس (ما تنزل بالقناة)، بالمفتاح السري بس
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    const g = (await setting("private_group")).match(/^-\d+$/)?.[0], text = String(body.text || "").trim(); if (!g || !text || text.length > 4000) return json({ error: "bad request" }, 400);
+    const m = await tgApi("sendMessage", { chat_id: g, text, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+    return json({ ok: !!m?.ok, id: m?.result?.message_id, chat: m?.result?.chat?.title, error: m?.ok ? undefined : m?.description });
+  }
   if (body.action === "group_check" || body.action === "group_kick") { // تصفية كروب الطلاب، بالمفتاح السري بس: check فحص بدون تغيير، kick يطلّع الأرقام المحددة بس (بدون حظر دائم)
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
     const g = (await setting("private_group")).match(/^-\d+$/)?.[0]; if (!g) return json({ error: "no group" }, 400);

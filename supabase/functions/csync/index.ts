@@ -610,6 +610,15 @@ Deno.serve(async (req) => {
     const m = await tgApi("sendMessage", { chat_id: own[0].tg_id, text, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
     return json({ ok: !!m?.ok, id: m?.result?.message_id, chat: m?.result?.chat?.type, error: m?.ok ? undefined : m?.description });
   }
+  if (body.action === "group_mute") { // كتم عضو واحد بكروب الطلاب لمدة (ساعات، حد أعلى أسبوع): يقرأ وما يكتب، وينفتح لوحده. hours=0 يفتحه. بالمفتاح السري بس
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    const g = (await setting("private_group")).match(/^-\d+$/)?.[0], id = Number(body.id), h = Number(body.hours); if (!g || !Number.isSafeInteger(id) || id <= 0 || !(h >= 0 && h <= 168)) return json({ error: "bad request" }, 400);
+    const m = await tgApi("getChatMember", { chat_id: g, user_id: id }); if (!m?.ok || !(m.result.status === "member" || (m.result.status === "restricted" && m.result.is_member))) return json({ error: "not a plain member", status: m?.result?.status || m?.description }, 400);
+    const all = (v: boolean) => Object.fromEntries(["can_send_messages", "can_send_audios", "can_send_documents", "can_send_photos", "can_send_videos", "can_send_video_notes", "can_send_voice_notes", "can_send_polls", "can_send_other_messages", "can_add_web_page_previews", "can_invite_users"].map((k) => [k, v]));
+    const until = Math.floor(Date.now() / 1000) + Math.round(h * 3600), r = await tgApi("restrictChatMember", { chat_id: g, user_id: id, permissions: all(h === 0), use_independent_chat_permissions: true, ...(h ? { until_date: until } : {}) });
+    const a = await tgApi("getChatMember", { chat_id: g, user_id: id });
+    return json({ ok: !!r?.ok, error: r?.ok ? undefined : r?.description, username: a?.result?.user?.username, status: a?.result?.status, is_member: a?.result?.is_member, can_send: a?.result?.can_send_messages, until: a?.result?.until_date });
+  }
   if (body.action === "group_check" || body.action === "group_kick") { // تصفية كروب الطلاب، بالمفتاح السري بس: check فحص بدون تغيير، kick يطلّع الأرقام المحددة بس (بدون حظر دائم)
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
     const g = (await setting("private_group")).match(/^-\d+$/)?.[0]; if (!g) return json({ error: "no group" }, 400);

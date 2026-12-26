@@ -604,6 +604,17 @@ Deno.serve(async (req) => {
     const edit = Number(body.edit) || 0, m = await tgApi(edit ? "editMessageText" : "sendMessage", { chat_id: g, ...(edit ? { message_id: edit } : {}), text, parse_mode: "HTML", link_preview_options: { is_disabled: true } }); // edit = message id to change in place
     return json({ ok: !!m?.ok, id: m?.result?.message_id, chat: m?.result?.chat?.title, error: m?.ok ? undefined : m?.description });
   }
+  if (body.action === "group_invite") { // البوت ما يكدر يضيف أحد بيده: يدز للطالب (A/B أو ممثل) رابط دخول لشخص واحد ينتهي بعد أسبوع مع السبب. بالمفتاح السري بس
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    const g = (await setting("private_group")).match(/^-\d+$/)?.[0], id = Number(body.id), why = String(body.reason || "").trim().slice(0, 500); if (!g || !Number.isSafeInteger(id) || id <= 0) return json({ error: "bad request" }, 400);
+    const [{ data: st }, { data: staff }] = await Promise.all([db.from("students").select("grp").eq("tg_id", id).maybeSingle(), db.from("admins").select("tg_id").eq("tg_id", id).maybeSingle()]);
+    if (!staff && !["A", "B"].includes(st?.grp)) return json({ error: "not A/B" }, 400);
+    const m = await tgApi("getChatMember", { chat_id: g, user_id: id }); if (!m?.ok || m.result.status !== "left") return json({ error: "not outside", status: m?.result?.status || m?.description }, 400);
+    const l = await tgApi("createChatInviteLink", { chat_id: g, name: "invite " + id, member_limit: 1, expire_date: Math.floor(Date.now() / 1000) + 7 * 86400 }); if (!l?.ok) return json({ error: l?.description || "link" }, 400);
+    const d = await tgApi("sendMessage", { chat_id: id, text: `👋 دعوة للعودة إلى مجموعة طلاب A و B${why ? "\n\n" + why : ""}\n\nالرابط مخصّص لك وحدك، ويعمل مرة واحدة خلال أسبوع.`, reply_markup: { inline_keyboard: [[{ text: "الدخول إلى المجموعة", url: l.result.invite_link }]] } });
+    if (!d?.ok) await tgApi("revokeChatInviteLink", { chat_id: g, invite_link: l.result.invite_link });
+    return json({ ok: !!d?.ok, told: !!d?.ok, error: d?.ok ? undefined : d?.description });
+  }
   if (body.action === "owner_text") { // رسالة نصية من البوت لحساب المالك وحده (ما تروح لكروب ولا لطالب)، بالمفتاح السري بس
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
     const { data: own } = await db.from("admins").select("tg_id").eq("role", "owner").gt("tg_id", 0).limit(1), text = String(body.text || "").trim(); if (!own?.[0] || !text || text.length > 4000) return json({ error: "bad request" }, 400);

@@ -345,15 +345,15 @@ async function onGroupCmd(m: any, t: string) {
 // ===== أوامر المالك داخل كروب الطلاب: «اكتم» و«افتح الكتم» (رد على رسالة، أو @يوزر، أو الاسم). النجاح ينعلن بالكروب، والأخطاء توصل للمالك على الخاص =====
 const nrm = (x: string) => x.replace(/[\u064B-\u0652\u0640\u200c-\u200f\u2066-\u2069]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\s+/g, " ").trim();
 function parseMute(raw: string) {
-  const c = /^(?:يا بوت |بوت )?(?:(\/mute(?:@\w+)?|(?:اكتم|احظر|احضر)(?:ه|ها)?)|(\/unmute(?:@\w+)?|(?:افتح|فك|الغ|الغي) (?:ال)?(?:كتم|حظر|حضر)(?:ه|ها)?))(?= |$)/i.exec(nrm(raw)); if (!c) return null;
+  const c = /^(?:يا بوت |بوت )?(?:(\/mute(?:@\w+)?|(?:اكتم|احظر|احضر)(?:ه|ها)?)|(\/unmute(?:@\w+)?|(?:افتح|فك|الغ|الغي|ارفع|شيل) (?:ال)?(?:كتم|حظر|حضر)(?:ه|ها)?))(?= |$)/i.exec(nrm(raw)); if (!c) return null;
   let rest = nrm(raw).slice(c[0].length), reason = "", hours = 24;
   const w = / (?:و?السبب|سبب|بسبب|لان|لانه|لانها)(?: ?: ?| )(.+)$/.exec(rest); if (w) { reason = w[1].trim(); rest = rest.slice(0, w.index); }
   const U: [RegExp, (n: number) => number][] = [[/ (?:لمده )?نص ساعه(?= |$)/, () => 0.5], [/ (?:لمده )?ساعتين(?= |$)/, () => 2], [/ (?:لمده )?يومين(?= |$)/, () => 48], [/ (?:لمده )?(\d+) ?(?:ساعه|ساعات)(?= |$)/, (n) => n], [/ (?:لمده )?(\d+) ?(?:يوم|ايام)(?= |$)/, (n) => n * 24], [/ (?:لمده )?ساعه(?: واحده)?(?= |$)/, () => 1], [/ (?:لمده )?اسبوع(?= |$)/, () => 168], [/ (?:لمده )?يوم(?: واحد| كامل)?(?= |$)/, () => 24]];
   for (const [re, f] of U) { const d = re.exec(rest); if (d) { hours = f(Number(d[1])); rest = rest.slice(0, d.index) + rest.slice(d.index + d[0].length); break; } }
-  return { mute: !!c[1], hours, reason, who: rest.replace(/ (?:هذا|هاي|هذه|يا بوت|بوت)(?= |$)/g, "").trim() };
+  return { mute: !!c[1], hours, reason, who: rest.replace(/^ (?:عن|من|على) /, " ").replace(/ (?:هذا|هاي|هذه|يا بوت|بوت)(?= |$)/g, "").trim() };
 }
 const durTxt = (h: number) => h === 0.5 ? "نصف ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h === 24 ? "يوم" : h === 48 ? "يومين" : h === 168 ? "أسبوع" : h % 24 === 0 ? `${h / 24} أيام` : `${h} ${h <= 10 ? "ساعات" : "ساعة"}`;
-const MUTE_HELP = "🔇 أوامر الكتم في مجموعة الطلاب (لك وحدك):\n\n• رد على رسالة الطالب واكتب: اكتم\n• أو بالمعرّف: اكتم @user يومين\n• أو بالاسم: اكتم حسين لؤي هلال 3 ساعات\n• مع سبب: اكتم @user يوم السبب ألفاظ غير لائقة\n• للفتح قبل الوقت: افتح الكتم (رد على رسالته)، أو افتح كتم @user\n\nإذا لم تكتب المدة فهي يوم واحد، والحد الأعلى أسبوع. يعلن البوت الكتم في المجموعة عند بدايته ونهايته، ويصل الطالب إشعار. كلمة «احظر» تعمل مثل «اكتم»: يبقى الطالب عضوًا يقرأ ولا يكتب.\n\n🚫 منع الكلمات:\n• احظر كلمة كذا (تُحذف كل رسالة فيها الكلمة)\n• افتح كلمة كذا\n• الكلمات الممنوعة\n\n💬 محادثة البوت (يرد على من يرد على رسائله):\n• وقف المحادثة\n• شغل المحادثة";
+const MUTE_HELP = "🔇 أوامر الكتم في مجموعة الطلاب (لك وحدك):\n\n• رد على رسالة الطالب واكتب: اكتم\n• أو بالمعرّف: اكتم @user يومين\n• أو بالاسم: اكتم حسين لؤي هلال 3 ساعات\n• مع سبب: اكتم @user يوم السبب ألفاظ غير لائقة\n• للفتح قبل الوقت: افتح الكتم (رد على رسالته)، أو افتح كتم @user، أو ارفع حظر حسين لؤي هلال\n\nإذا لم تكتب المدة فهي يوم واحد، والحد الأعلى أسبوع. يعلن البوت الكتم في المجموعة عند بدايته ونهايته، ويصل الطالب إشعار. كلمة «احظر» تعمل مثل «اكتم»: يبقى الطالب عضوًا يقرأ ولا يكتب.\n\n🚫 منع الكلمات:\n• احظر كلمة كذا (تُحذف كل رسالة فيها الكلمة)\n• افتح كلمة كذا\n• الكلمات الممنوعة\n\n💬 محادثة البوت (يرد على من يرد على رسائله):\n• وقف المحادثة\n• شغل المحادثة";
 async function onMuteCmd(m: any, t: string) {
   const start = /^\/start(?:@\w+)?$/i.test(t), p = start ? null : parseMute(t); if (!start && !p) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "sync_secret"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
@@ -372,6 +372,9 @@ async function onMuteCmd(m: any, t: string) {
     const { data: links } = hit.some((x: any) => x.tg_id < 0) ? await db.from("tg_links").select("web_id, tg_id").in("web_id", hit.map((x: any) => x.tg_id)) : { data: [] as any[] };
     const ids = new Map<number, any>(); for (const x of hit) { const r = x.tg_id > 0 ? x.tg_id : (links || []).find((l: any) => l.web_id === x.tg_id)?.tg_id; if (r > 0) ids.set(Number(r), x); }
     if (!ids.size) return me(`⚠️ لم أجد «${p.who.slice(0, 60)}» بين طلاب A و B المرتبطين بتلغرام. الأسهل أن ترد على رسالته وتكتب: اكتم`);
+    if (!p.mute && ids.size > 1) { // فتح الكتم: إذا واحد بس من أصحاب الاسم مكتوم فهو المقصود
+      const { data: mu } = await db.from("settings").select("key").in("key", [...ids.keys()].map((k) => "mute:" + k)); if (mu?.length === 1) { const k = Number(mu[0].key.slice(5)), x = ids.get(k); ids.clear(); ids.set(k, x); }
+    }
     if (ids.size > 1) return me(`⚠️ أكثر من طالب بهذا الاسم، ولم أكتم أحدًا. حدد المعرّف:\n${[...ids.values()].slice(0, 8).map((x) => `• ${x.full_name}${x.username ? " @" + x.username : ""}`).join("\n")}`);
     id = [...ids.keys()][0];
   } else if (m.reply_to_message?.from && !m.reply_to_message.sender_chat && !m.reply_to_message.from.is_bot) { const f = m.reply_to_message.from; id = f.id; name = [f.first_name, f.last_name].filter(Boolean).join(" "); }
@@ -400,7 +403,7 @@ function wordForms(w: string) { // القائمة الي توصل للمالك
   return out;
 }
 function parseWord(raw: string) {
-  const c = /^(?:يا بوت |بوت )?(?:((?:احظر|احضر|امنع) (?:ال)?(?:كلمه|كلمات) )|((?:(?:افتح|فك|الغ|الغي) (?:(?:ال)?(?:حظر|حضر|منع) )?|اسمح ب? ?)(?:ال)?(?:كلمه|كلمات) )|((?:ال)?(?:كلمات) (?:ال)?(?:ممنوعه|محظوره|محضوره)$))/.exec(wnrm(raw)); if (!c) return null;
+  const c = /^(?:يا بوت |بوت )?(?:((?:احظر|احضر|امنع) (?:ال)?(?:كلمه|كلمات) )|((?:(?:افتح|فك|الغ|الغي|ارفع|شيل) (?:(?:ال)?(?:حظر|حضر|منع) )?(?:عن )?|اسمح ب? ?)(?:ال)?(?:كلمه|كلمات) )|((?:ال)?(?:كلمات) (?:ال)?(?:ممنوعه|محظوره|محضوره)$))/.exec(wnrm(raw)); if (!c) return null;
   const words = [...new Set(wnrm(raw).slice(c[0].length).split(/[,،\n]/).map((x) => x.replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 10);
   return { op: c[1] ? "add" : c[2] ? "del" : "list", words };
 }

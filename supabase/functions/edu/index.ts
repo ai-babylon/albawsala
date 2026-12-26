@@ -342,9 +342,49 @@ async function onGroupCmd(m: any, t: string) {
   const { error } = await db.from("settings").upsert({ key: "private_group", value: String(m.chat.id) }, { onConflict: "key" });
   return say(error ? "حدث خطأ، أعد المحاولة بعد قليل." : "✅ تم الربط. سينزل هنا كل منشور ينشره البوت في القناة، وقوائم النتائج والحضور الكاملة.");
 }
+// ===== أوامر المالك داخل كروب الطلاب: «اكتم» و«افتح الكتم» (رد على رسالة، أو @يوزر، أو الاسم). النجاح ينعلن بالكروب، والأخطاء توصل للمالك على الخاص =====
+const nrm = (x: string) => x.replace(/[\u064B-\u0652\u0640\u200c-\u200f\u2066-\u2069]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\s+/g, " ").trim();
+function parseMute(raw: string) {
+  const c = /^(?:يا بوت |بوت )?(?:(\/mute(?:@\w+)?|(?:اكتم|احظر|احضر)(?:ه|ها)?)|(\/unmute(?:@\w+)?|(?:افتح|فك|الغ|الغي) (?:ال)?(?:كتم|حظر|حضر)(?:ه|ها)?))(?= |$)/i.exec(nrm(raw)); if (!c) return null;
+  let rest = nrm(raw).slice(c[0].length), reason = "", hours = 24;
+  const w = / (?:و?السبب|سبب|بسبب|لان|لانه|لانها)(?: ?: ?| )(.+)$/.exec(rest); if (w) { reason = w[1].trim(); rest = rest.slice(0, w.index); }
+  const U: [RegExp, (n: number) => number][] = [[/ (?:لمده )?نص ساعه(?= |$)/, () => 0.5], [/ (?:لمده )?ساعتين(?= |$)/, () => 2], [/ (?:لمده )?يومين(?= |$)/, () => 48], [/ (?:لمده )?(\d+) ?(?:ساعه|ساعات)(?= |$)/, (n) => n], [/ (?:لمده )?(\d+) ?(?:يوم|ايام)(?= |$)/, (n) => n * 24], [/ (?:لمده )?ساعه(?: واحده)?(?= |$)/, () => 1], [/ (?:لمده )?اسبوع(?= |$)/, () => 168], [/ (?:لمده )?يوم(?: واحد| كامل)?(?= |$)/, () => 24]];
+  for (const [re, f] of U) { const d = re.exec(rest); if (d) { hours = f(Number(d[1])); rest = rest.slice(0, d.index) + rest.slice(d.index + d[0].length); break; } }
+  return { mute: !!c[1], hours, reason, who: rest.replace(/ (?:هذا|هاي|هذه|يا بوت|بوت)(?= |$)/g, "").trim() };
+}
+const durTxt = (h: number) => h === 0.5 ? "نصف ساعة" : h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h === 24 ? "يوم" : h === 48 ? "يومين" : h === 168 ? "أسبوع" : h % 24 === 0 ? `${h / 24} أيام` : `${h} ${h <= 10 ? "ساعات" : "ساعة"}`;
+const MUTE_HELP = "🔇 أوامر الكتم في مجموعة الطلاب (لك وحدك):\n\n• رد على رسالة الطالب واكتب: اكتم\n• أو بالمعرّف: اكتم @user يومين\n• أو بالاسم: اكتم حسين لؤي هلال 3 ساعات\n• مع سبب: اكتم @user يوم السبب ألفاظ غير لائقة\n• للفتح قبل الوقت: افتح الكتم (رد على رسالته)، أو افتح كتم @user\n\nإذا لم تكتب المدة فهي يوم واحد، والحد الأعلى أسبوع. يعلن البوت الكتم في المجموعة عند بدايته ونهايته، ويصل الطالب إشعار. كلمة «احظر» تعمل مثل «اكتم»: يبقى الطالب عضوًا يقرأ ولا يكتب.";
+async function onMuteCmd(m: any, t: string) {
+  const start = /^\/start(?:@\w+)?$/i.test(t), p = start ? null : parseMute(t); if (!start && !p) return;
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "sync_secret"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  if (!S.sync_secret || S.private_group !== String(m.chat.id)) return;
+  if (m.sender_chat) return; // مشرف مخفي: ما نعرف منو
+  const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from?.id).maybeSingle(); if (a?.role !== "owner") return; // للمالك فقط
+  const me = (text: string) => tgApi("sendMessage", { chat_id: m.from.id, text });
+  if (start || !p) return me(MUTE_HELP);
+  if (!(p.hours > 0 && p.hours <= 168)) return me("⚠️ مدة الكتم من نصف ساعة إلى أسبوع.");
+  let id = 0, name = "";
+  const tm = (m.entities || []).find((e: any) => e.type === "text_mention")?.user, un = /@(\w{4,32})/.exec(p.who)?.[1];
+  if (tm) { id = tm.id; name = [tm.first_name, tm.last_name].filter(Boolean).join(" "); }
+  else if (p.who) {
+    const { data: all } = await db.from("students").select("tg_id, username, full_name").in("grp", ["A", "B"]).limit(1000);
+    const words = nrm(p.who).split(" "), hit = (all || []).filter((x: any) => un ? String(x.username || "").toLowerCase() === un.toLowerCase() : words.every((v) => nrm(String(x.full_name || "")).split(" ").includes(v)));
+    const { data: links } = hit.some((x: any) => x.tg_id < 0) ? await db.from("tg_links").select("web_id, tg_id").in("web_id", hit.map((x: any) => x.tg_id)) : { data: [] as any[] };
+    const ids = new Map<number, any>(); for (const x of hit) { const r = x.tg_id > 0 ? x.tg_id : (links || []).find((l: any) => l.web_id === x.tg_id)?.tg_id; if (r > 0) ids.set(Number(r), x); }
+    if (!ids.size) return me(`⚠️ لم أجد «${p.who.slice(0, 60)}» بين طلاب A و B المرتبطين بتلغرام. الأسهل أن ترد على رسالته وتكتب: اكتم`);
+    if (ids.size > 1) return me(`⚠️ أكثر من طالب بهذا الاسم، ولم أكتم أحدًا. حدد المعرّف:\n${[...ids.values()].slice(0, 8).map((x) => `• ${x.full_name}${x.username ? " @" + x.username : ""}`).join("\n")}`);
+    id = [...ids.keys()][0];
+  } else if (m.reply_to_message?.from && !m.reply_to_message.sender_chat && !m.reply_to_message.from.is_bot) { const f = m.reply_to_message.from; id = f.id; name = [f.first_name, f.last_name].filter(Boolean).join(" "); }
+  else return me("⚠️ لم أعرف من تقصد. رد على رسالة الطالب واكتب: اكتم، أو اكتب: اكتم @user");
+  const { data: who } = await db.from("students").select("full_name").eq("tg_id", id).maybeSingle(); name = who?.full_name || name || "الطالب";
+  const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/csync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "group_mute", secret: S.sync_secret, id, hours: p.mute ? p.hours : 0, reason: p.reason }) }).then((x) => x.json()).catch(() => null) as any;
+  if (!r?.ok) return me(r?.error === "not a plain member" ? `⚠️ لا يمكن تنفيذ الأمر على ${name}: مشرف، أو ليس عضوًا في المجموعة.` : `⚠️ لم يُنفَّذ الأمر على ${name}. أعد المحاولة بعد قليل.`);
+  const when = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(Number(r.until || 0) * 1000));
+  await tgApi("sendMessage", { chat_id: m.chat.id, text: p.mute ? `🔇 تم كتم ${name} لمدة ${durTxt(p.hours)}\n\nالسبب: ${p.reason || "أسلوب حديث لا يناسب المجموعة"}\nينتهي الكتم: ${when}` : `🔊 أُلغي كتم ${name}، ويمكنه الكتابة الآن.` });
+}
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") return onGroupCmd(m, t);
+  if (m?.chat?.type !== "private") { await onGroupCmd(m, t); return onMuteCmd(m, t); }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);

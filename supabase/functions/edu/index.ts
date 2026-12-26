@@ -438,7 +438,7 @@ async function onWords(m: any, t: string, edited = false) {
   return true;
 }
 // ===== محادثة البوت بكروب الطلاب: أي واحد يرد على رسالة البوت، البوت يجاوبه (Gemini المجاني، GEMINI_KEY). المالك يكتب «وقف المحادثة» أو «شغل المحادثة» =====
-const GEMINI_KEY = Deno.env.get("GEMINI_KEY") ?? "", BOT_ID = Number(BOT_TOKEN.split(":")[0]) || 0;
+const GEMINI_KEY = (Deno.env.get("GEMINI_KEY") || Deno.env.get("gmine k") || "").trim(), BOT_ID = Number(BOT_TOKEN.split(":")[0]) || 0;
 const CHAT_SYS = `أنت «البوصلة»، بوت كروب طلاب قسم الذكاء الاصطناعي (كروب A وكروب B) بجامعة بابل. واحد من الطلاب رد على رسالتك وأنت تجاوبه.
 طريقتك: لهجة عراقية طبيعية مثل طالب بالكروب، جملة أو جملتين، بدون نقاط تعداد ولا أقواس ولا تنسيق ولا مقدمات. خفيف دم وتتحمل المزح، وترد على السؤال الي انسأل.
 الحدود:

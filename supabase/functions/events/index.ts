@@ -233,6 +233,13 @@ Deno.serve(async (req) => {
     if (!s?.value || body.secret !== s.value) return json({ error: "unauthorized" }, 401);
     return json({ ok: true, sent: await tick() });
   }
+  if (body.action === "notify_ids") { // تغيير مواعيد من القاعدة مباشرة (مثل تبديل الجدول الأسبوعي): نفس إشعار التطبيق، بالمفتاح السري بس
+    const { data: s } = await db.from("settings").select("value").eq("key", "sync_secret").maybeSingle();
+    if (!s?.value || body.secret !== s.value) return json({ error: "unauthorized" }, 401);
+    const ids = (Array.isArray(body.ids) ? body.ids : []).filter(uuidOk).slice(0, 10);
+    bg((async () => { for (const id of ids) console.log("notify_ids", id, JSON.stringify(await notifyChange(id))); })());
+    return json({ ok: true, queued: ids.length });
+  }
   const user = (await verifyTelegram(body.initData)) || (await verifyWebToken(body.webToken));
   if (!user) return json({ error: "سجّل دخول أول" }, 403);
   try {

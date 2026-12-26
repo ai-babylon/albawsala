@@ -445,7 +445,9 @@ const GEMINI_KEY = (Deno.env.get("GEMINI_KEY") || Deno.env.get("gmine k") || "")
 const CHAT_SYS = `أنت «البوصلة»، بوت كروب طلاب قسم الذكاء الاصطناعي (كروب A وكروب B) بجامعة بابل. واحد من الطلاب رد على رسالتك وأنت تجاوبه.
 طريقتك: لهجة عراقية طبيعية مثل طالب بالكروب، جملة أو جملتين، بدون نقاط تعداد ولا أقواس ولا تنسيق ولا مقدمات. خفيف دم وتتحمل المزح، وترد على السؤال الي انسأل.
 صاحبك حسين سعد النجار، مالك الكروب وممثل شعبة 1 والي سواك. الطلاب يسمونه حسين سعد، ابن سعد، أبو سعد، النجار، الممثل، وكلها هو. بس أنت سميه «حسين» وبس، لا أبو سعد ولا أي لقب ثاني. أنت وياه دائماً: إذا أحد حچى عليه أو استهزأ بيه أو بشغله، افزعله ورد على كلام الشخص رد قوي ذكي بيه نكتة، وذكره بتعب حسين على الكروب والتطبيق، بس بدون سب ولا إهانة لشخص الطالب ولا شكله ولا أهله. ولا تأيد أي كلام ضده حتى لو بالمزح. وإذا أحد كال شي غلط صدك (مثل موعد غلط) كول يوصل لحسين ويتأكد منه. ولا تجيب طاري حسين إذا محد ذكره.
-رامي هو ممثل شعبة 2 مو حسين. وأي حسين ثاني (مثل حسين لؤي) مو صاحبك، فإذا الاسم «حسين» وحده وما واضح منو، لا تفترض.
+رامي هو ممثل شعبة 2 مو حسين، وهو صاحبك الثاني، يسمونه رامي زكي والديكتاتور، وأنت سميه «رامي» وبس. إذا أحد حچى عليه أو استهزأ بيه افزعله بنفس الطريقة وبنفس الحدود، ولا تجيب طاريه إذا محد ذكره.
+بس حسين قبل رامي دائماً: إذا صار شي بينهم، مزح أو خلاف أو مقارنة أو سؤال منو أحسن أو رامي نفسه حچى على حسين، أنت وية حسين بوضوح وبنكتة خفيفة، بدون ما تهين رامي ولا تقلل منه. وإذا حسين هو الي حچى على رامي، لا تعارض حسين ولا تزيد على رامي.
+وأي حسين ثاني (مثل حسين لؤي) مو صاحبك، فإذا الاسم «حسين» وحده وما واضح منو، لا تفترض.
 الحدود:
 - ما تسب ولا تهين ولا تستهزئ بأحد، ولا تعطي ألقاب، حتى لو استفزوك أو طلبوا منك. إذا أحد غلط عليك رد بهدوء وبخفة.
 - ما تحچي عن طالب أو دكتور بسوء، ولا تنقل كلام أحد، ولا تدخل بالدين والسياسة والطائفية والمواضيع غير اللائقة.
@@ -471,7 +473,7 @@ const CHAT_SYS = `أنت «البوصلة»، بوت كروب طلاب قسم ا
 رد الطالب: شلونك
 جوابك: زين الحمد لله، انتو شلونكم وية الكوزات`;
 const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-async function chatFacts(grp: string, owner = false) {
+async function chatFacts(grp: string, owner = false, rami = false) {
   const now = new Date(), f = (d: Date, o: any) => new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { timeZone: "Asia/Baghdad", ...o }).format(d);
   const bd = new Date(now.getTime() + 3 * 3600e3), iso = bd.toISOString().slice(0, 10);
   const [{ data: tt }, { data: ch }, { data: ex }] = await Promise.all([
@@ -485,7 +487,7 @@ async function chatFacts(grp: string, owner = false) {
   const E = (ex || []).filter((e: any) => !e.groups?.length || (gs(e.groups) && own(e.groups))).map((e: any) => `- ${f(new Date(e.exam_at), { weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" })} | كروب ${gs(e.groups?.length ? e.groups : null)} | ${e.title}${e.location ? " | " + e.location : ""}`);
   return `المعلومات
 الآن: ${f(now, { weekday: "long", day: "numeric", month: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}. إذا الوقت بعد نص الليل، «باجر» بكلام الطلاب غالباً تعني هذا النهار نفسه، فاذكر اسم اليوم.
-كروب الشخص: ${grp === "A" || grp === "B" ? grp : "غير معروف، فاذكر A وB"}${grp === "A" || grp === "B" ? " (المعلومات جوه لكروبه بس)" : ""}${owner ? "\nالي يحچي وياك هسه هو حسين نفسه، صاحبك ومالك الكروب. إذا ناديته كول حسين وبس." : ""}
+كروب الشخص: ${grp === "A" || grp === "B" ? grp : "غير معروف، فاذكر A وB"}${grp === "A" || grp === "B" ? " (المعلومات جوه لكروبه بس)" : ""}${owner ? "\nالي يحچي وياك هسه هو حسين نفسه، صاحبك ومالك الكروب. إذا ناديته كول حسين وبس." : rami ? "\nالي يحچي وياك هسه هو رامي نفسه، صاحبك الثاني. إذا ناديته كول رامي وبس." : ""}
 الجدول الأسبوعي:
 ${T.join("\n") || "غير متوفر"}
 تغييرات:
@@ -493,10 +495,10 @@ ${C.join("\n") || "لا يوجد"}
 الامتحانات والواجبات الجاية:
 ${E.join("\n") || "لا يوجد"}`;
 }
-async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false): Promise<{ text?: string; error?: string; model?: string }> {
+async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false): Promise<{ text?: string; error?: string; model?: string }> {
   if (!GEMINI_KEY) return { error: "no key" };
   const contents = [...hist.flatMap((h) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: h.a }] }]), { role: "user", parts: [{ text: (bot ? `رسالتك الي رد عليها: «${bot.slice(0, 500)}»\n\n` : "") + "رد الطالب: " + q.slice(0, 700) }] }];
-  const sys = CHAT_SYS + "\n\n" + await chatFacts(grp, owner); let error = "";
+  const sys = CHAT_SYS + "\n\n" + await chatFacts(grp, owner, rami); let error = "";
   for (const model of ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.8-flash"]) { // السريع أول: 3.8 المجاني يتأخر أكثر من 12 ثانية
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(12000), headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
@@ -513,7 +515,7 @@ const chatClean = (x: string) => x.replace(/https?:\/\/\S+|\bt\.me\/\S+|@\w{4,}/
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID; if (!cmd && !toBot) return;
-  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "blocked_words", "chat_off"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "blocked_words", "chat_off", "chat_rami"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
   if (S.private_group !== String(m.chat.id)) return;
   if (cmd) {
     const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle();
@@ -529,7 +531,7 @@ async function onChat(m: any, t: string) {
   await tgApi("sendChatAction", { chat_id: m.chat.id, action: "typing" });
   const [{ data: s }, { data: ad }] = await Promise.all([db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle(), db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle()]);
   const hist = mine.filter((r: any) => r.a && Date.parse(r.created_at) > Date.now() - 2 * 3600e3).slice(0, 6).reverse();
-  const r = await chatAI(t, String(m.reply_to_message?.text || m.reply_to_message?.caption || ""), String(s?.grp || ""), hist, ad?.role === "owner"); if (!r.text) return;
+  const r = await chatAI(t, String(m.reply_to_message?.text || m.reply_to_message?.caption || ""), String(s?.grp || ""), hist, ad?.role === "owner", S.chat_rami === String(m.from.id)); if (!r.text) return;
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ } if (words.length && hasWord(r.text, words)) return;
   const d: any = await tgApi("sendMessage", { chat_id: m.chat.id, text: r.text, reply_parameters: { message_id: m.message_id }, link_preview_options: { is_disabled: true } }); // إذا الرسالة انحذفت ما يرد
   if (d?.ok) await db.from("bot_chat").update({ a: r.text }).eq("id", row.id); else console.error("edu chat", d?.description);
@@ -613,7 +615,7 @@ Deno.serve(async (req) => {
     if (body.action === "whinfo") { const r: any = await tgApi("getWebhookInfo", {}); const x = r?.result || {}; return json({ ok: !!r?.ok, url: x.url || "", pending: x.pending_update_count, last_error: x.last_error_message || "", allowed: x.allowed_updates || null }); }
     if (body.action === "setwh") { const r: any = await tgApi("setWebhook", { url: Deno.env.get("SUPABASE_URL") + "/functions/v1/edu", secret_token: s.value, allowed_updates: ["callback_query", "message", "edited_message"], drop_pending_updates: false }); return json({ ok: !!r?.ok, description: r?.description }); }
     if (body.action === "report") return json(await report());
-    if (body.action === "chat_test") return json({ key: !!GEMINI_KEY, bot: BOT_ID > 0, ...(body.q ? await chatAI(String(body.q), String(body.bot || ""), String(body.grp || ""), [], !!body.owner) : {}) }); // تجربة الرد بدون إرسال
+    if (body.action === "chat_test") return json({ key: !!GEMINI_KEY, bot: BOT_ID > 0, ...(body.q ? await chatAI(String(body.q), String(body.bot || ""), String(body.grp || ""), [], !!body.owner, !!body.rami) : {}) }); // تجربة الرد بدون إرسال
     if (body.action === "words") { // نفس أمر المالك بالكروب: add / del / list، والقائمة توصله على الخاص
       const { data: pg } = await db.from("settings").select("value").eq("key", "private_group").maybeSingle(), { data: own } = await db.from("admins").select("tg_id").eq("role", "owner").gt("tg_id", 0).limit(1);
       const w = (Array.isArray(body.words) ? body.words : []).map((x: any) => wnrm(String(x)).replace(/[^\p{L}\p{N} ]/gu, "").trim()).filter(Boolean).slice(0, 10); if (!pg?.value || !["add", "del", "list"].includes(body.op) || (body.op !== "list" && !w.length)) return json({ error: "bad request" }, 400);

@@ -598,6 +598,26 @@ Deno.serve(async (req) => {
     }
     return json({ result: out });
   }
+  if (body.action === "group_check" || body.action === "group_kick") { // تصفية كروب الطلاب، بالمفتاح السري بس: check فحص بدون تغيير، kick يطلّع الأرقام المحددة بس (بدون حظر دائم)
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    const g = (await setting("private_group")).match(/^-\d+$/)?.[0]; if (!g) return json({ error: "no group" }, 400);
+    const kick = body.action === "group_kick", ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).filter((n: any) => Number.isSafeInteger(n) && n > 0))].slice(0, kick ? 30 : 300) as number[], out: any = {};
+    const { data: ab, error } = await db.from("students").select("tg_id").in("grp", ["A", "B"]); if (error || !ab?.length) return json({ error: "read" }, 500);
+    const keep = new Set(ab.map((r: any) => Number(r.tg_id)));
+    const one = async (id: number) => {
+      const m = await tgApi("getChatMember", { chat_id: g, user_id: id }), u = m?.result?.user, s = m?.ok ? String(m.result.status) : "";
+      const row: any = { status: s || m?.description || "failed", username: u?.username, name: u && [u.first_name, u.last_name].filter(Boolean).join(" ") };
+      if (kick) {
+        if (keep.has(id) || !(s === "member" || (s === "restricted" && m.result.is_member))) row.kick = "skipped"; // كروب A/B والمشرفين ما ينلمسون
+        else { const b = await tgApi("banChatMember", { chat_id: g, user_id: id }); row.kick = b?.ok ? "removed" : b?.description || "failed"; if (b?.ok) row.unban = (await tgApi("unbanChatMember", { chat_id: g, user_id: id, only_if_banned: true }))?.ok; }
+      }
+      out[id] = row;
+    };
+    for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map(one));
+    const [me, c, n] = await Promise.all([tgApi("getMe", {}), tgApi("getChat", { chat_id: g }), tgApi("getChatMemberCount", { chat_id: g })]);
+    const bm = await tgApi("getChatMember", { chat_id: g, user_id: me?.result?.id });
+    return json({ title: c?.result?.title, type: c?.result?.type, count: n?.result, bot: bm?.result?.status, can_restrict: bm?.result?.can_restrict_members, result: out });
+  }
   if (body.action !== "classroom_sync") return json({ error: "unknown action" }, 400);
   if (!(await syncAuthorized(body))) return json({ error: "unauthorized" }, 401);
   const started = Date.now();

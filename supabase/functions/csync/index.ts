@@ -617,7 +617,16 @@ Deno.serve(async (req) => {
     const all = (v: boolean) => Object.fromEntries(["can_send_messages", "can_send_audios", "can_send_documents", "can_send_photos", "can_send_videos", "can_send_video_notes", "can_send_voice_notes", "can_send_polls", "can_send_other_messages", "can_add_web_page_previews", "can_invite_users"].map((k) => [k, v]));
     const until = Math.floor(Date.now() / 1000) + Math.round(h * 3600), r = await tgApi("restrictChatMember", { chat_id: g, user_id: id, permissions: all(h === 0), use_independent_chat_permissions: true, ...(h ? { until_date: until } : {}) });
     const a = await tgApi("getChatMember", { chat_id: g, user_id: id });
-    return json({ ok: !!r?.ok, error: r?.ok ? undefined : r?.description, username: a?.result?.user?.username, status: a?.result?.status, is_member: a?.result?.is_member, can_send: a?.result?.can_send_messages, until: a?.result?.until_date });
+    let told = false; // الطالب يوصله إشعار مباشر بالبوت والـPush: المدة والسبب
+    if (r?.ok) {
+      const when = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(until * 1000));
+      const title = h ? "🔇 تم كتمك في مجموعة طلاب A و B" : "🔊 أُلغي كتمك في مجموعة طلاب A و B", why = String(body.reason || "").trim().slice(0, 200) || "أسلوب حديث لا يناسب المجموعة";
+      const text = h ? `السبب: ${why}\nينتهي الكتم: ${when}\nيمكنك قراءة الرسائل، ولا يمكنك الكتابة حتى انتهاء المدة، ثم يُفتح الكتم تلقائيًا.` : "يمكنك الكتابة الآن. نرجو الالتزام بأسلوب محترم مع الجميع.";
+      told = !!(await tgApi("sendMessage", { chat_id: id, text: title + "\n\n" + text }))?.ok;
+      const { data: ps } = await db.from("push_subs").select("endpoint, p256dh, auth").eq("tg_id", id);
+      if (VAPID_PRIVATE) for (const w of ps || []) await webpush.sendNotification({ endpoint: w.endpoint, keys: { p256dh: w.p256dh, auth: w.auth } }, JSON.stringify({ title, body: text, url: SITE }), { TTL: 6 * 3600 }).then(() => { told = true; }).catch(() => {});
+    }
+    return json({ ok: !!r?.ok, told, error: r?.ok ? undefined : r?.description, username: a?.result?.user?.username, status: a?.result?.status, is_member: a?.result?.is_member, can_send: a?.result?.can_send_messages, until: a?.result?.until_date });
   }
   if (body.action === "group_check" || body.action === "group_kick") { // تصفية كروب الطلاب، بالمفتاح السري بس: check فحص بدون تغيير، kick يطلّع الأرقام المحددة بس (بدون حظر دائم)
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);

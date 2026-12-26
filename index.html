@@ -1101,7 +1101,7 @@
   @media (min-width:760px){ #annlist{max-width:760px;margin:0 auto} .atools,.achips,.aadm,.apills{max-width:760px;margin-inline:auto} }
   /* ===== المواعيد v2 ===== */
   .evtop{display:flex;gap:8px;align-items:center;padding:0 16px}.evtop .seg{flex:1;margin:0}.evtop .ib{width:42px;height:42px;border-radius:13px}.evtop .ib .ti{width:19px;height:19px}
-  .evv button .ti{width:16px;height:16px}
+  .evv button .ti,.evg button .ti{width:16px;height:16px}.evg{margin:8px 16px 0;max-width:728px}
   .evbell{display:flex;align-items:center;gap:6px;margin:8px 16px 0;border:0;background:none;color:var(--hint);font:inherit;font-size:12.5px;cursor:pointer;padding:0}.evbell .ti{width:15px;height:15px;color:var(--gold)}
   .evbell.warn{color:var(--danger)}.evbell.warn .ti{color:var(--danger)}.sk1{display:inline-block;width:160px;height:12px;border-radius:6px;background:var(--bg3)}
   .achips button.red{color:var(--danger);border-color:#e5484d66}.achips button.red.on{background:#e5484d;color:#fff}
@@ -4229,7 +4229,9 @@ const grpTag = e => { const g = e.groups || []; if (!g.length || g.length >= 6) 
   const secs = [1, 2, 3].filter(n => { const gs = "ABCDEF".slice((n - 1) * 2, n * 2).split(""); return gs.every(x => g.includes(x)); });
   const lone = g.filter(x => !secs.includes(secOf(x)));
   return [...secs.map(n => "شعبة " + n), ...(lone.length ? ["كروب " + lone.join("، ")] : [])].join(" + "); };
-const examFor = e => S.admin || !S.grp || !(e.groups && e.groups.length) || e.groups.includes(S.grp);
+// المشرف هم طالب: يشوف مواعيد كروبه، و«عرض الكل» يبين الباقي (اللي ينتظر الموافقة يبقى ظاهر دائماً)
+S.evAllG = (() => { try { return localStorage.getItem("ev_allg") === "1"; } catch(e){ return false; } })();
+const examFor = e => (S.admin && (S.evAllG || e.status === "pending")) || !S.grp || !(e.groups && e.groups.length) || e.groups.includes(S.grp);
 const myExams = () => S.exams.filter(examFor);
 function examForm(e = {}){
   const local = e.exam_at ? new Date(new Date(e.exam_at) - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "";
@@ -8638,7 +8640,7 @@ const EV = { st: null, loading: false, view: "list", q: "all", kind: "", subj: "
 const evMine = () => ((EV.st && EV.st.mine) || []).map(m => ({ ...m, id: "my:" + m.id, rid: m.id, exam_at: m.at, mine: true }));
 const evProg = id => ((EV.st && EV.st.progress) || []).find(p => p.exam_id === id) || null;
 const evDone = e => e.mine ? !!e.done : HWD.has(e.id);
-const evAll = () => [...myExams(), ...evMine()];
+const evAll = () => [...(S.admin && EV.grp ? S.exams : myExams()), ...evMine()];
 const evOverdue = e => isTaskK(e.kind) && !e.cancelled_at && new Date(e.exam_at) <= Date.now() && !evDone(e);
 const evSteps = e => { const base = Array.isArray(e.steps) ? e.steps : [], p = e.mine ? { done_steps: e.done_steps, extra: null } : evProg(e.id) || {}, ex = Array.isArray(p.extra) ? p.extra : [];
   const ds = new Set(p.done_steps || []); return [...base.map((t, i) => ({ t, d: ds.has(i), i })), ...ex.map((x, j) => ({ t: x.t, d: x.d, x: j }))]; };
@@ -8704,12 +8706,14 @@ pageExams = function(){
   app.innerHTML = `<header><h1>${TI("calendar-due")}<span class="gt">المواعيد</span></h1><p>الامتحانات والواجبات حسب الأقرب</p></header>
     <div class="evtop"><div class="seg evv"><button data-vw="list" class="${EV.view === "list" ? "on" : ""}">${TI("list-details")} قائمة</button><button data-vw="cal" class="${EV.view === "cal" ? "on" : ""}">${TI("calendar-week")} تقويم</button></div>
       <button class="ib${adv ? " on" : ""}" id="evf" aria-label="فلاتر">${TI("filter")}</button><button class="ib" id="evb" aria-label="التذكيرات">${TI("bell")}</button></div>
+    ${S.admin && S.grp ? `<div class="seg evg"><button data-allg="0" class="${S.evAllG ? "" : "on"}">${TI("user")} مواعيد كروبي</button><button data-allg="1" class="${S.evAllG ? "on" : ""}">${TI("users")} عرض الكل</button></div>` : ""}
     <button class="evbell${EV.st && !(rs.tg || rs.push) ? " warn" : ""}" id="evb2">${bell || `<span class="sk1"></span>`}</button>
     ${EV.view === "list" ? `<div class="fchips achips">${Q.map(q => `<button data-q="${q[0]}" class="${EV.q === q[0] ? "on" : ""}${q[0] === "late" && lateN ? " red" : ""}">${q[1]}</button>`).join("")}</div>` : ""}
     ${adv ? `<div class="apills">${EV.kind ? `<button data-evp="kind">${EV.kind === "exams" ? "الامتحانات" : EV.kind === "tasks" ? "المهام" : ekOf(EV.kind)[0]} ✕</button>` : ""}${EV.subj ? `<button data-evp="subj">${esc((subjOf(EV.subj) || {}).name || "مادة")} ✕</button>` : ""}${EV.grp ? `<button data-evp="grp">كروب ${EV.grp} ✕</button>` : ""}${EV.scope !== "all" ? `<button data-evp="scope">${EV.scope === "mine" ? "الخاصة بي" : "المنشورة"} ✕</button>` : ""}</div>` : ""}
     <div class="evadd">${S.admin ? `<button class="btn" id="addExam" style="margin:0">${TI("plus")} موعد للكروبات</button>` : ""}<button class="btn sec" id="addMine" style="margin:0">${TI("lock")} موعد خاص بيه</button></div>
     <div id="evbox"></div>`;
   app.querySelectorAll("[data-vw]").forEach(b => b.onclick = () => { EV.view = b.dataset.vw; haptic(); render(); });
+  app.querySelectorAll("[data-allg]").forEach(b => b.onclick = () => { S.evAllG = b.dataset.allg === "1"; EV.grp = ""; try { localStorage.setItem("ev_allg", b.dataset.allg); } catch(e){} haptic(); render(); });
   app.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { EV.q = b.dataset.q; app.querySelectorAll("[data-q]").forEach(x => x.classList.toggle("on", x === b)); haptic(); evDraw(); });
   app.querySelectorAll("[data-evp]").forEach(b => b.onclick = () => { EV[b.dataset.evp] = b.dataset.evp === "scope" ? "all" : ""; render(); });
   document.getElementById("evf").onclick = evFilterSheet; document.getElementById("evb").onclick = evPrefsSheet; document.getElementById("evb2").onclick = evPrefsSheet;
@@ -8781,7 +8785,7 @@ async function evToggleDone(id, btn){
 
 // ---------- تفاصيل الموعد ----------
 function evOpen(id, keep){
-  const e = evAll().find(y => String(y.id) === String(id)); if (!e) return;
+  const e = evAll().find(y => String(y.id) === String(id)) || (S.admin && S.exams.find(y => String(y.id) === String(id))); if (!e) return;
   if (!keep) document.querySelectorAll(".sheet-bg").forEach(s => s.remove()); else document.querySelectorAll(".sheet-bg").forEach(s => s.remove());
   const [kn, ki, kc] = ekOf(e.kind), s = subjOf(e.subject_id), H = (Array.isArray(e.history) ? e.history : []).filter(h => h.type !== "new"), steps = evSteps(e), pct = evPct(e);
   const onceL = ((EV.st && EV.st.once) || []).filter(o => o.ref === String(e.id));
@@ -8858,7 +8862,8 @@ async function evRestore(e){
   const H = [...(Array.isArray(e.history) ? e.history : []), { type: "restore", at: new Date().toISOString(), by: whoAmI(), notified: false }];
   try { const { data } = await api("save", { table: "exams", row: { id: e.id, cancelled_at: null, cancel_reason: null, history: H } }); evPut(data); evApi("notify_change", { id: e.id }).catch(() => {}); toast("رجع الموعد ✅"); render(); } catch(er){ toast(er.message); }
 }
-function evPut(data){ if (data.status === "pending") S.exams = S.exams.filter(x => x.id !== data.id); else { const i = S.exams.findIndex(x => x.id === data.id); if (i >= 0) S.exams[i] = data; else S.exams.push(data); } S.exams.sort((a, b) => new Date(a.exam_at) - new Date(b.exam_at)); }
+function evPut(data){ if (S.admin && !examFor(data)) S.evAllG = true; // نشرت لكروب غير كروبك: يبين إلك بالقائمة
+  if (data.status === "pending") S.exams = S.exams.filter(x => x.id !== data.id); else { const i = S.exams.findIndex(x => x.id === data.id); if (i >= 0) S.exams[i] = data; else S.exams.push(data); } S.exams.sort((a, b) => new Date(a.exam_at) - new Date(b.exam_at)); }
 { const _apiE = api; api = async function(action, p){ const r = await _apiE.apply(this, arguments);
   if (action === "approve" && p && p.table === "exams") evApi("notify_change", { id: p.id, pending: true }).catch(() => {}); return r; }; }
 

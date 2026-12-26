@@ -604,6 +604,12 @@ Deno.serve(async (req) => {
     const m = await tgApi("sendMessage", { chat_id: g, text, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
     return json({ ok: !!m?.ok, id: m?.result?.message_id, chat: m?.result?.chat?.title, error: m?.ok ? undefined : m?.description });
   }
+  if (body.action === "owner_text") { // رسالة نصية من البوت لحساب المالك وحده (ما تروح لكروب ولا لطالب)، بالمفتاح السري بس
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    const { data: own } = await db.from("admins").select("tg_id").eq("role", "owner").gt("tg_id", 0).limit(1), text = String(body.text || "").trim(); if (!own?.[0] || !text || text.length > 4000) return json({ error: "bad request" }, 400);
+    const m = await tgApi("sendMessage", { chat_id: own[0].tg_id, text, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+    return json({ ok: !!m?.ok, id: m?.result?.message_id, chat: m?.result?.chat?.type, error: m?.ok ? undefined : m?.description });
+  }
   if (body.action === "group_check" || body.action === "group_kick") { // تصفية كروب الطلاب، بالمفتاح السري بس: check فحص بدون تغيير، kick يطلّع الأرقام المحددة بس (بدون حظر دائم)
     if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
     const g = (await setting("private_group")).match(/^-\d+$/)?.[0]; if (!g) return json({ error: "no group" }, 400);

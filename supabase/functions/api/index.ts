@@ -516,16 +516,17 @@ async function serveChatMedia(req: Request) {
   if (!/^[0-9a-f]{24}$/.test(k)) return new Response("not found", { status: 404, headers: cors });
   const { data: cm } = await db.from("chat_media").select("tg_file, ext").eq("k", k).maybeSingle();
   if (!cm) return new Response("not found", { status: 404, headers: cors });
+  const go = (u: string) => new Response(null, { status: 302, headers: { ...cors, Location: u } }); // بدون cors ما تنحفظ الصورة بجهاز الطالب
   const { data: c } = await db.from("file_cache").select("path").eq("tg_file", cm.tg_file).maybeSingle();
   if (c) {
     db.from("file_cache").update({ last_access: new Date().toISOString() }).eq("tg_file", cm.tg_file).then(() => {});
-    return Response.redirect(db.storage.from("files").getPublicUrl(c.path).data.publicUrl, 302);
+    return go(db.storage.from("files").getPublicUrl(c.path).data.publicUrl);
   }
   const f: any = await tgApi("getFile", { file_id: cm.tg_file });
   if (!f?.ok || !f.result?.file_path) return new Response("not found", { status: 404, headers: cors });
   const r = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${f.result.file_path}`);
   if (!r.ok) return new Response("not found", { status: 404, headers: cors });
-  try { return Response.redirect(await cachePut(cm.tg_file, new Uint8Array(await r.arrayBuffer()), cm.ext || ""), 302); }
+  try { return go(await cachePut(cm.tg_file, new Uint8Array(await r.arrayBuffer()), cm.ext || "")); }
   catch { return new Response("error", { status: 500, headers: cors }); }
 }
 async function chatLog(row: any) { try { await db.from("chat_log").insert(row); } catch { /* */ } }

@@ -240,6 +240,14 @@ Deno.serve(async (req) => {
     bg((async () => { for (const id of ids) console.log("notify_ids", id, JSON.stringify(await notifyChange(id))); })());
     return json({ ok: true, queued: ids.length });
   }
+  if (body.action === "tell_groups") { // رسالة تصحيح لنفس جمهور إشعارات المواعيد (كروبات محددة)، بالمفتاح السري بس
+    const { data: s } = await db.from("settings").select("value").eq("key", "sync_secret").maybeSingle();
+    if (!s?.value || body.secret !== s.value) return json({ error: "unauthorized" }, 401);
+    const groups = (Array.isArray(body.groups) ? body.groups : []).filter((g: any) => /^[A-F]$/.test(g)), text = String(body.text || "").trim().slice(0, 900);
+    if (!groups.length || !text) return json({ error: "groups/text" }, 400);
+    bg((async () => { let n = 0; for (const t of (await targets()).filter((t) => forGrp({ groups }, t.grp))) if (await send(t, text)) n++; console.log("tell_groups", groups.join(""), n); })());
+    return json({ ok: true, queued: true });
+  }
   const user = (await verifyTelegram(body.initData)) || (await verifyWebToken(body.webToken));
   if (!user) return json({ error: "سجّل دخول أول" }, 403);
   try {

@@ -650,7 +650,8 @@ Deno.serve(async (req) => {
     const g = (await setting("private_group")).match(/^-\d+$/)?.[0]; if (!g) return json({ error: "no group" }, 400);
     const kick = body.action === "group_kick", ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).filter((n: any) => Number.isSafeInteger(n) && n > 0))].slice(0, kick ? 30 : 300) as number[], out: any = {};
     const { data: ab, error } = await db.from("students").select("tg_id").in("grp", ["A", "B"]); if (error || !ab?.length) return json({ error: "read" }, 500);
-    const keep = new Set(ab.map((r: any) => Number(r.tg_id)));
+    const { data: staff, error: se } = await db.from("admins").select("tg_id"); if (se || !staff?.length) return json({ error: "read" }, 500);
+    const keep = new Set([...ab, ...staff].map((r: any) => Number(r.tg_id))); // A/B + reps/admins of any group
     const one = async (id: number) => {
       const m = await tgApi("getChatMember", { chat_id: g, user_id: id }), u = m?.result?.user, s = m?.ok ? String(m.result.status) : "";
       const row: any = { status: s || m?.description || "failed", username: u?.username, name: u && [u.first_name, u.last_name].filter(Boolean).join(" ") };

@@ -545,6 +545,28 @@ async function publishPrivate(oauth: string, names: Map<string, Sub>, until: num
   }
 }
 // إعلانات قديمة محفوظة بأول سطر بس: نكمّل نصها بملفات الدكاترة وبالطابور (مرة وحدة لكل إعلان)
+// نسخة من ملف كل محاضرة بقناة التخزين الخاصة (chat_channel): حتى البوت يرسلها للطالب، لأن ملفات Drive مقفولة على حسابات الصف. اثنين بكل دورة
+async function cacheLectures(oauth: string) {
+  const ch = await setting("chat_channel"); if (!oauth || !ch) return;
+  const [{ data: ps }, { data: st }, { data: lf }] = await Promise.all([db.from("posts").select("id, title, url").eq("status", "approved").eq("section", "doctor").in("type", ["pdf", "ppt", "doc"]).is("tg_file", null).like("url", "https://drive.google.com/%").order("created_at", { ascending: false }).limit(300),
+    db.from("study").select("post_id, title, status").limit(500), db.from("lecture_files").select("post_id, url, file_id, tries")]);
+  const S = new Map((st || []).map((x: any) => [x.post_id, x])), F = new Map((lf || []).map((x: any) => [x.post_id, x]));
+  const todo = (ps || []).filter((p: any) => { const s: any = S.get(p.id), f: any = F.get(p.id); return s?.status === "ok" && !PRIVATE_RE.test(p.title || "") && !PRIVATE_RE.test(s.title || "") && driveId(p.url) && !(f && f.url === p.url && (f.file_id || f.tries >= 3)); }).slice(0, 2);
+  if (!todo.length) return;
+  const g: any = (await tgApi("getChat", { chat_id: ch }))?.result; if (!g || g.username || g.active_usernames?.length) return console.error("csync lecture: storage channel is public or missing");
+  for (const p of todo as any[]) {
+    const f: any = F.get(p.id), id = driveId(p.url), save = (x: any) => db.from("lecture_files").upsert({ post_id: p.id, url: p.url, tries: (f?.url === p.url ? f.tries : 0) + 1, file_id: null, at: new Date().toISOString(), ...x }, { onConflict: "post_id" });
+    try {
+      const h = { headers: { Authorization: "Bearer " + oauth }, signal: AbortSignal.timeout(25000) };
+      const i: any = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,size,mimeType&supportsAllDrives=true`, h).then((x) => x.ok ? x.json() : null);
+      if (!i?.size || Number(i.size) > 30e6) { await save(i ? { tries: 3 } : {}); continue; } // أكبر من 30MB: يبقى زر التطبيق
+      const q = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, h); if (!q.ok) { await q.body?.cancel(); await save({}); continue; }
+      const fd = new FormData(); fd.append("chat_id", ch); fd.append("disable_notification", "true"); fd.append("document", new Blob([await q.arrayBuffer()], { type: i.mimeType || "application/octet-stream" }), String(i.name || "lecture").slice(0, 120));
+      const r: any = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`, { method: "POST", body: fd, signal: AbortSignal.timeout(40000) }).then((x) => x.json());
+      const d = r?.result?.document || r?.result?.audio || r?.result?.video; await save(d?.file_id ? { file_id: d.file_id } : {});
+    } catch (e) { console.error("csync lecture", p.id, String(e).replace(BOT_TOKEN, "***").slice(0, 120)); await save({}); }
+  }
+}
 async function backfillText(oauth: string) {
   const { data } = await db.from("posts").select("id, external_id").eq("source", "classroom").like("external_id", "ann:%").is("note", null).limit(20);
   for (const p of data || []) {
@@ -817,6 +839,7 @@ Deno.serve(async (req) => {
     await backfillText(String(body.oauth || ""));
     await publishChannel(oauth, names, started + 80e3);
     await publishPrivate(oauth, names, started + 100e3);
+    if (Date.now() - started < 60e3) await cacheLectures(oauth);
   })());
   return json({ ok: true, added, fixed, edited: edited.length, announcements: show.length, deadlines: dls.length });
 });

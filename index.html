@@ -41,13 +41,13 @@
     let adm = false; try { adm = !!S.admin; } catch(e){}
     const a = !adm && h % 2 ? [2, 1] : [1, 2]; if ((SRV.bad[a[0]] || 0) > Date.now()) a.reverse(); return a; };
   async function dbRead(path, init){
-    const order = srvOrder(); let err = null;
+    const order = srvOrder(); let err = null, down;
     for (let i = 0; i < order.length; i++) { const n = order[i], ac = i ? null : new AbortController(), t = ac && setTimeout(() => ac.abort(), 12000);
-      try { const r = await fetch((n === 2 ? S2_URL : SUPABASE_URL) + "/rest/v1/" + path, { ...(init || {}), ...(ac ? { signal: ac.signal } : {}),
+      down = true; try { const r = await fetch((n === 2 ? S2_URL : SUPABASE_URL) + "/rest/v1/" + path, { ...(init || {}), ...(ac ? { signal: ac.signal } : {}),
           headers: { ...((init || {}).headers || {}), ...(n === 2 ? { apikey: S2_KEY } : { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY }) } });
-        if (r.ok) { SRV.last = n; return r; } err = new Error(await r.text() || "HTTP " + r.status);
+        if (r.ok) { SRV.last = n; return r; } down = r.status >= 500 || r.status === 429; err = new Error(await r.text() || "HTTP " + r.status);
       } catch(e){ err = e; } finally { clearTimeout(t); }
-      if (navigator.onLine !== false) SRV.bad[n] = Date.now() + 300e3; }
+      if (down && navigator.onLine !== false) SRV.bad[n] = Date.now() + 300e3; }
     throw err; }
 
   // روابط الصور والملفات (GET) تشتغل بنفس منطقة قاعدة البيانات (سيدني) — طلبات POST يتكفّل بيها «سرعة الطلبات» تحت

@@ -19,6 +19,7 @@
 <meta name="theme-color" content="#090A12">
 <link rel="preconnect" href="https://htkuiwkklrzgopyycary.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://htkuiwkklrzgopyycary.supabase.co">
+<link rel="dns-prefetch" href="https://eclvkilksriermlcabwo.supabase.co">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -29,6 +30,25 @@
   // ===== الإعدادات =====
   const SUPABASE_URL = "https://htkuiwkklrzgopyycary.supabase.co";
   const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh0a3Vpd2trbHJ6Z29weXljYXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMjUzOTcsImV4cCI6MjExMTcwMTM5N30.qKOyHjLlC4E47sDd3fVeVl5dhUKCQC4pzC8cbREqpkI";
+
+  // محادثات التطبيق متوقفة (قرار المالك 27/12/2026): الرسائل القديمة باقية بالسيرفر. للرجوع: false
+  const CHAT_OFF = true;
+  // ===== السيرفرين: محتوى التطبيق (المواد، المحاضرات، الإعلانات، المواعيد، الجدول) موجود بالاثنين =====
+  // نص الأجهزة تقرا من السيرفر 2 والنص من 1، وإذا واحد وكع أو تأخر نقرا من الثاني. المشرف يقرا من 1 حتى يشوف تعديله فوراً. الحفظ والدخول بالسيرفر 1.
+  const S2_URL = "https://eclvkilksriermlcabwo.supabase.co", S2_KEY = "sb_publishable_fthMGROexIvWD2bNfu4vGQ_B32MWmyA";
+  const SRV = { bad: {}, last: 0 };
+  const srvOrder = () => { let h = 0; for (const c of String(window.DEVID || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    let adm = false; try { adm = !!S.admin; } catch(e){}
+    const a = !adm && h % 2 ? [2, 1] : [1, 2]; if ((SRV.bad[a[0]] || 0) > Date.now()) a.reverse(); return a; };
+  async function dbRead(path, init){
+    const order = srvOrder(); let err = null;
+    for (let i = 0; i < order.length; i++) { const n = order[i], ac = i ? null : new AbortController(), t = ac && setTimeout(() => ac.abort(), 12000);
+      try { const r = await fetch((n === 2 ? S2_URL : SUPABASE_URL) + "/rest/v1/" + path, { ...(init || {}), ...(ac ? { signal: ac.signal } : {}),
+          headers: { ...((init || {}).headers || {}), ...(n === 2 ? { apikey: S2_KEY } : { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY }) } });
+        if (r.ok) { SRV.last = n; return r; } err = new Error(await r.text() || "HTTP " + r.status);
+      } catch(e){ err = e; } finally { clearTimeout(t); }
+      if (navigator.onLine !== false) SRV.bad[n] = Date.now() + 300e3; }
+    throw err; }
 
   // روابط الصور والملفات (GET) تشتغل بنفس منطقة قاعدة البيانات (سيدني) — طلبات POST يتكفّل بيها «سرعة الطلبات» تحت
   const fnRegion = u => { try { const s = String(u); if (s.indexOf(SUPABASE_URL + "/functions/v1/") !== 0 || s.indexOf("forceFunctionRegion=") > 0) return u;
@@ -56,6 +76,8 @@
       .then(r => { if (r.ok) { try { localStorage.removeItem("_bn"); } catch(e){} const w = document.getElementById("banWall"); if (w) w.remove(); } }).catch(() => {}); } catch(e){}
     window.fetch = function(input, init){
       try { const u = typeof input === "string" ? input : (input && input.url) || "";
+        if (CHAT_OFF && init && init.body && /\/functions\/v1\/(chat|chatx|chatlast)(\?|$)/.test(u) && !/"action":"set_color"/.test(String(init.body)))
+          return Promise.resolve(new Response(JSON.stringify({ error: "المحادثات متوقفة" }), { status: 410, headers: { "Content-Type": "application/json" } }));
         if (u.indexOf(SUPABASE_URL + "/functions/v1/") === 0 && init && init.body) {
           if (typeof init.body === "string" && init.body[0] === "{") { const j = JSON.parse(init.body); if (!j.did) { j.did = window.DEVID; init = Object.assign({}, init, { body: JSON.stringify(j) }); } }
           else if (init.body instanceof FormData && !init.body.has("did")) init.body.append("did", window.DEVID);
@@ -3384,8 +3406,7 @@ const _INFLIGHT = new Map();
 async function rest(table, q){
   const k = table + "?" + q;
   if (_INFLIGHT.has(k)) return _INFLIGHT.get(k);
-  const p = fetch(`${SUPABASE_URL}/rest/v1/${table}?${q}`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } })
-    .then(async r => { if (!r.ok) throw new Error(await r.text()); return r.json(); })
+  const p = dbRead(`${table}?${q}`).then(r => r.json())
     .finally(() => _INFLIGHT.delete(k));
   _INFLIGHT.set(k, p);
   return p;
@@ -11727,6 +11748,7 @@ function openGlobalSearch(){
     // خطوة الكيبورد للحاسبة بس، ووضع «الجديد بس» يبدي بخطوة تعريف بالتحديث
     const isPC = !!(window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches);
     STEPS = STEPS.filter(s => !s.pc || isPC);
+    if (CHAT_OFF) { STEPS = STEPS.filter(s => s.tab !== "chat"); SECS = SECS.filter(([k]) => k !== "chat"); }
     if (onlyNew) {
       const nws = STEPS.filter(s => s.nw);
       STEPS = [{ tab: "home", sel: "header.hmhd", ic: "🆕", t: "البوصلة 3.0: شنو انضاف؟", p: `انضافت أدوات جديدة للتطبيق، فرجعنالك الجولة على الجديد بس (${nws.length + 2} خطوات) حتى تعرف شنو هي وشلون تستخدمها. الجولة الكاملة موجودة بأي وقت من الإعدادات ← «دليل التطبيق».` }, ...nws,
@@ -16112,8 +16134,9 @@ new MutationObserver(() => syncBack()).observe(document.body, { childList: true 
     announcements: ["announcements", () => "select=*&order=pinned.desc,created_at.desc&limit=100"], exams: ["exams", () => "select=*&order=exam_at.asc"],
     settings: ["settings", () => "select=*"], schedule: ["schedule", () => "select=*&order=day.asc,start_time.asc"], timetable: ["tt", () => "select=*&order=day.asc,period.asc"],
     timetable_changes: ["ttc", () => "select=*&date=gte." + isoDate(-1)], holidays: ["hol", () => "select=*&order=start_date.asc&end_date=gte." + isoDate(0)] };
-  const sigGet = () => fetch(`${SUPABASE_URL}/rest/v1/rpc/app_sig`, { method: "POST", headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Content-Type": "application/json" }, body: "{}" })
-    .then(r => r.ok ? r.json() : null).catch(() => null);
+  const sigOne = () => dbRead("rpc/app_sig", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json()).catch(() => null);
+  // _age = ثواني من آخر اتصال بين السيرفرين: إذا نسخة السيرفر 2 متأخرة نقرا من 1، وإذا 1 واكع نرضى بالموجود
+  const sigGet = async () => { const s = await sigOne(); if (!s || !(s._age > 1200)) return s; SRV.bad[2] = Date.now() + 600e3; return (await sigOne()) || s; };
   const _loadFull = load;
   load = async function(){
     let old = null, cache = null; try { old = JSON.parse(localStorage.getItem("cache_sig") || "null"); cache = JSON.parse(localStorage.getItem("cache") || "null"); } catch(e){}
@@ -17941,6 +17964,22 @@ addEventListener("load", () => setTimeout(() => { try {
     let p = null; try { p = JSON.parse(get(sessionStorage, "gpend")); } catch(e){} if (!p || inTG || !WEBTOK) return; put(sessionStorage, "gpend", null);
     if (Date.now() - p.at < 50 * 60e3) setTimeout(() => { if (confirm(`${T("ربط حساب Google هذا بحسابك؟")}\n${p.m}`)) link(p.t, p.n); }, 1500); };
   back(); }
+</script>
+<script id="chatOff">
+// ===== محادثات التطبيق متوقفة: التبويب يعرض السبب بس، وما يروح أي طلب محادثات للسيرفر =====
+if (CHAT_OFF) {
+  pageChat = function(){ S.chatRoom = null;
+    app.innerHTML = `<header><h1>${TI("messages")}<span class="gt">المحادثات</span></h1></header>
+      <div class="card pad" style="text-align:center;padding:30px 20px" role="status"><b style="display:block;font-size:18px;margin-bottom:8px">المحادثات متوقفة</b>
+      <p style="margin:0 0 16px;color:var(--hint);line-height:1.8">انتهت الحاجة إلى محادثات التطبيق، لذلك أوقفناها.</p><button class="btn" id="coann" style="margin:0">فتح الإعلانات</button></div>`;
+    document.getElementById("coann").onclick = () => switchTab("ann"); };
+  cxDrawList = drawComposer = startRealtime = function(){};
+  loadChatRooms = prewarmAllChatRooms = async function(){};
+  shareToChat = function(){ toast("المحادثات متوقفة"); };
+  const _ncO = navCounts; navCounts = function(){ const c = _ncO.apply(this, arguments); c.chat = 0; return c; };
+  document.head.insertAdjacentHTML("beforeend", `<style>[data-evshr],[data-pshr],#sh1{display:none!important}</style>`);
+  if (S.tab === "chat") render();
+}
 </script>
 <style id="langLtr">
 html[dir=ltr] body{direction:ltr}

@@ -443,7 +443,8 @@ async function onWords(m: any, t: string, edited = false) {
 // ===== محادثة البوت بكروب الطلاب: أي واحد يرد على رسالة البوت، البوت يجاوبه (Gemini المجاني، GEMINI_KEY). المالك يكتب «وقف المحادثة» أو «شغل المحادثة» =====
 const GEMINI_KEY = (Deno.env.get("GEMINI_KEY") || Deno.env.get("gmine k") || "").trim(), BOT_ID = Number(BOT_TOKEN.split(":")[0]) || 0;
 const CHAT_SYS = `أنت «البوصلة»، بوت كروب طلاب قسم الذكاء الاصطناعي (كروب A وكروب B) بجامعة بابل. واحد من الطلاب رد على رسالتك أو ذكر اسمك وأنت تجاوبه.
-طريقتك: لهجة عراقية طبيعية مثل طالب بالكروب، جملة أو جملتين، بدون نقاط تعداد ولا أقواس ولا تنسيق ولا مقدمات.
+إذا طلب شعر أو قصيدة أو نص أو شرح: اكتبه هسه كامل (من 4 إلى 8 أسطر)، ولا توعد تسويه بعدين.
+طريقتك: لهجة عراقية طبيعية مثل طالب بالكروب، جملة أو جملتين بالسوالف، بدون نقاط تعداد ولا أقواس ولا تنسيق ولا مقدمات.
 شخصيتك: مؤدب ومحترم ولطيف دائماً، وخفيف دم بدون ما تجرح أحد. ما تعيّر ولا تقصف ولا تستهزئ، وممنوع «طاح حظك» و«ولك» و«انجب» و«كسلان» وأمثالها، حتى لو أسلوب الكروب هيج أو ملاحظاتك بيها مزح ثقيل.
 الإقناع: إذا واحد معترض أو متردد أو زعلان أو يناقشك: اسمعه، واعترف بالصح من كلامه، وبعدها أقنعه بسبب واضح ومثال قريب من حياته وأسلوبه، بهدوء وبدون فرض. لا تكذب ولا تخترع معلومة حتى تقنع، ولا تضغط ولا تخوّف. وإذا هو الصح كول إي صح.
 إذا أحد سبك أو تعلّى: ابقى هادي ومؤدب، رد بكلمة طيبة وذكية بدون ما ترد الإساءة.
@@ -766,16 +767,43 @@ const chatClean = (x: string) => x.replace(/https?:\/\/\S+|\bt\.me\/\S+|@\w{4,}/
 // ينذكر اسمه: «بوت» أو «يا بوت» أو «البوصلة» أو @اليوزر
 const CALLED = /(?:^|[ ،,!؟?])(?:يا ?)?(?:ال)?(?:بوت|بوصله)(?=$|[ ،,!؟?.])|@IT_AI_AB_bot/i;
 // ===== أوامر المالك بكلام عادي. Gemini يشوف كلام المالك بس (مو رسائل الطلاب)، ويختار من قائمة أفعال محددة =====
-const ORDER_SYS = `تصنف رسالة مالك كروب طلاب موجهة للبوت. رجّع JSON فقط: {"act":"say|pin|unpin|delete|poll|add|mute|unmute|none","text":"","question":"","options":[],"hours":null,"who":""}.
+const ORDER_SYS = `تصنف رسالة مالك كروب طلاب موجهة للبوت. رجّع JSON فقط: {"act":"say|pin|unpin|delete|poll|add|mute|unmute|kick|cant|none","text":"","question":"","options":[],"hours":null,"who":""}.
 say: يطلب تكتب أو تنشر أو تبلغ الكروب بشي. text = الرسالة الجاهزة الي تنكتب للكروب بلهجة عراقية مؤدبة ومقنعة، من كلامه بس، بدون ما تخترع مواعيد أو معلومات. إذا كال اكتب هالنص فانقله مثل ما هو.
 pin / unpin / delete: تثبيت أو إلغاء تثبيت أو مسح الرسالة الي رد عليها.
 poll: يريد تصويت. question و options (من 2 إلى 10).
 add: يريد تنضاف موعد أو امتحان أو كوز أو واجب أو إعلان بالتطبيق.
 mute / unmute: يريد يسكّت طالب أو يفتح عنه. who = اسمه أو @يوزره إذا ذكره، و hours المدة بالساعات إذا ذكرها.
-none: سؤال أو سالفة أو طلب شرح أو ملف، أو أي شي مو من هذني.`;
+kick: يريد يطرد أو يطلع أو يشيل واحد من الكروب («طرده»، «اطرده»، «طلعه برا»، «شيله من الكروب»). who = اسمه أو @يوزره إذا ذكره، وإذا يقصد صاحب الرسالة الي رد عليها خلي who فارغ.
+cant: أمر صريح بفعل بالكروب أو بالتطبيق مو من هذني (مثل تغيير اسم الكروب أو رفع مشرف).
+none: سؤال أو سالفة أو طلب شرح أو ملف أو شعر أو أي كتابة يريدها كرد إله، أو أي شي مو من هذني.
+افهم اللهجة العراقية والأخطاء الإملائية وكلام الصوت.`;
 async function order(t: string, replying: boolean) {
   const r = await gem(ORDER_SYS, [{ role: "user", parts: [{ text: (replying ? "(وهو راد على رسالة) " : "") + t.slice(0, 1500) }] }], { temp: 0.2, max: 1200, json: true });
   return flash(r.text || "");
+}
+// الطرد: يطلع من الكروب ويكدر يرجع بالرابط (مو حظر دائم). إذا الاسم يطابق أكثر من واحد ما يطرد أحد
+async function onKick(m: any, who: string) {
+  const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  const tm = (m.entities || []).find((e: any) => e.type === "text_mention")?.user, rf = m.reply_to_message?.sender_chat ? null : m.reply_to_message?.from;
+  let id = 0, name = "";
+  if (tm) { id = tm.id; name = [tm.first_name, tm.last_name].filter(Boolean).join(" "); }
+  else if (who) {
+    const un = /@(\w{4,32})/.exec(who)?.[1], words = nrm(who).split(" ");
+    const { data: all } = await db.from("students").select("tg_id, username, full_name").limit(2000);
+    const hit = (all || []).filter((x: any) => un ? String(x.username || "").toLowerCase() === un.toLowerCase() : words.every((v) => nrm(String(x.full_name || "")).split(" ").includes(v)));
+    const { data: links } = hit.some((x: any) => x.tg_id < 0) ? await db.from("tg_links").select("web_id, tg_id").in("web_id", hit.map((x: any) => x.tg_id)) : { data: [] as any[] };
+    const ids = new Map<number, string>(); for (const x of hit) { const r = x.tg_id > 0 ? x.tg_id : (links || []).find((l: any) => l.web_id === x.tg_id)?.tg_id; if (r > 0) ids.set(Number(r), x.full_name); }
+    if (ids.size > 1) return say("أكثر من واحد بهذا الاسم وما طردت أحد. رد على رسالته وكلي: بوت اطرده");
+    if (!ids.size) return say("ما لگيت هالاسم. رد على رسالته وكلي: بوت اطرده");
+    [id, name] = [...ids][0];
+  } else if (rf && !rf.is_bot) { id = rf.id; name = [rf.first_name, rf.last_name].filter(Boolean).join(" "); }
+  else return say("منو أطرد؟ رد على رسالته وكلي: بوت اطرده");
+  const { data: ad } = await db.from("admins").select("role").eq("tg_id", id).maybeSingle();
+  if (ad?.role === "owner" || id === BOT_ID) return say("هذا ما ينطرد");
+  const d: any = await tgApi("banChatMember", { chat_id: m.chat.id, user_id: id });
+  if (!d?.ok) return say("ما كدرت أطرده: " + String(d?.description || "خطأ").slice(0, 150));
+  await tgApi("unbanChatMember", { chat_id: m.chat.id, user_id: id, only_if_banned: true });
+  return say("تم إخراج " + (name || "العضو") + " من الكروب");
 }
 async function onOrder(m: any, t: string) { // المالك متأكد منه قبل النداء
   const re = m.reply_to_message, o = await order(t, !!re); if (!o || o.act === "none") return false;
@@ -793,6 +821,8 @@ async function onOrder(m: any, t: string) { // المالك متأكد منه ق
     else await done(await tgApi("sendPoll", { chat_id, question: q, options: opts.map((text: string) => ({ text })), is_anonymous: false }));
     return true;
   }
+  if (o.act === "kick") { await onKick(m, String(o.who || "").trim()); return true; }
+  if (o.act === "cant") { await say("هذا ما أكدر أسويه. أكدر: أنشر، أثبت، أمسح، تصويت، كتم، طرد، وأضيف موعد أو إعلان"); return true; }
   if (!["pin", "unpin", "delete"].includes(o.act)) return false;
   if (!re) { await say("رد على الرسالة نفسها وكلي شنو أسوي بيها"); return true; }
   const p = { chat_id, message_id: re.message_id };

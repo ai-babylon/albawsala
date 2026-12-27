@@ -545,25 +545,29 @@ async function publishPrivate(oauth: string, names: Map<string, Sub>, until: num
   }
 }
 // إعلانات قديمة محفوظة بأول سطر بس: نكمّل نصها بملفات الدكاترة وبالطابور (مرة وحدة لكل إعلان)
-// نسخة من ملف كل محاضرة بقناة التخزين الخاصة (chat_channel): حتى البوت يرسلها للطالب، لأن ملفات Drive مقفولة على حسابات الصف. اثنين بكل دورة
+// نسخة من ملف كل محاضرة بقناة الملفات (files_channel) بطلب المالك: البوت يرسلها منها للطالب بدون ضغط على السيرفر. النتائج والحضور ما تنرفع. أربعة بكل دورة، والأقدم أول
 async function cacheLectures(oauth: string) {
-  const ch = await setting("chat_channel"); if (!oauth || !ch) return;
-  const [{ data: ps }, { data: st }, { data: lf }] = await Promise.all([db.from("posts").select("id, title, url").eq("status", "approved").eq("section", "doctor").in("type", ["pdf", "ppt", "doc"]).is("tg_file", null).like("url", "https://drive.google.com/%").order("created_at", { ascending: false }).limit(300),
-    db.from("study").select("post_id, title, status").limit(500), db.from("lecture_files").select("post_id, url, file_id, tries")]);
+  const ch = await setting("files_channel"), store = Deno.env.get("SUPABASE_URL") + "/storage/v1/object/public/"; if (!oauth || !ch) return;
+  const [{ data: ps }, { data: st }, { data: lf }, { data: sb }] = await Promise.all([db.from("posts").select("id, title, url, subject_id").eq("status", "approved").eq("section", "doctor").in("type", ["pdf", "ppt", "doc"]).is("tg_file", null).order("created_at").limit(300),
+    db.from("study").select("post_id, title, status").limit(500), db.from("lecture_files").select("post_id, url, file_id, tries, msg_id"), db.from("subjects").select("id, name, teacher")]);
   const S = new Map((st || []).map((x: any) => [x.post_id, x])), F = new Map((lf || []).map((x: any) => [x.post_id, x]));
-  const todo = (ps || []).filter((p: any) => { const s: any = S.get(p.id), f: any = F.get(p.id); return s?.status === "ok" && !PRIVATE_RE.test(p.title || "") && !PRIVATE_RE.test(s.title || "") && driveId(p.url) && !(f && f.url === p.url && (f.file_id || f.tries >= 3)); }).slice(0, 2);
+  const todo = (ps || []).filter((p: any) => { const s: any = S.get(p.id), f: any = F.get(p.id); return s?.status === "ok" && !PRIVATE_RE.test(p.title || "") && !PRIVATE_RE.test(s.title || "") && (driveId(p.url) || String(p.url).startsWith(store)) && !(f && f.url === p.url && (f.msg_id || f.tries >= 4)); }).slice(0, 4);
   if (!todo.length) return;
-  const g: any = (await tgApi("getChat", { chat_id: ch }))?.result; if (!g || g.username || g.active_usernames?.length) return console.error("csync lecture: storage channel is public or missing");
   for (const p of todo as any[]) {
-    const f: any = F.get(p.id), id = driveId(p.url), save = (x: any) => db.from("lecture_files").upsert({ post_id: p.id, url: p.url, tries: (f?.url === p.url ? f.tries : 0) + 1, file_id: null, at: new Date().toISOString(), ...x }, { onConflict: "post_id" });
+    const f: any = F.get(p.id), id = driveId(p.url), save = (x: any) => db.from("lecture_files").upsert({ post_id: p.id, url: p.url, tries: (f?.url === p.url ? f.tries : 0) + 1, file_id: f?.url === p.url ? f.file_id : null, at: new Date().toISOString(), ...x }, { onConflict: "post_id" });
+    const s: any = S.get(p.id), b: any = (sb || []).find((x: any) => x.id === p.subject_id), own = String(p.title || "").trim(), t = !own || /بلا عنوان|^(?:اعزائي|طلبتنا|طلبة|اا?لاحبة)/.test(own.replace(/أ/g, "ا")) ? String(s?.title || "محاضرة") : own;
+    const cap = ("📚 " + t + (b ? "\n" + b.name + (b.teacher ? " - " + b.teacher : "") : "")).slice(0, 900), ok = (r: any) => { const d = r?.result?.document || r?.result?.audio || r?.result?.video; return d?.file_id ? save({ file_id: d.file_id, msg_id: r.result.message_id }) : null; };
     try {
+      // نسخة عند التلي أصلاً، أو ملف بمخزننا: تنرسل بدون تنزيل
+      const ready = f?.url === p.url && f.file_id || (driveId(p.url) ? "" : p.url);
+      if (ready) { const r: any = await tgApi("sendDocument", { chat_id: ch, document: ready, caption: cap, disable_notification: true }); if (!(await ok(r))) { console.error("csync lecture", r?.description); await save({}); } continue; }
       const h = { headers: { Authorization: "Bearer " + oauth }, signal: AbortSignal.timeout(25000) };
       const i: any = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,size,mimeType&supportsAllDrives=true`, h).then((x) => x.ok ? x.json() : null);
-      if (!i?.size || Number(i.size) > 30e6) { await save(i ? { tries: 3 } : {}); continue; } // أكبر من 30MB: يبقى زر التطبيق
+      if (!i?.size || Number(i.size) > 30e6) { await save(i ? { tries: 4 } : {}); continue; } // أكبر من 30MB: يبقى زر التطبيق
       const q = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, h); if (!q.ok) { await q.body?.cancel(); await save({}); continue; }
-      const fd = new FormData(); fd.append("chat_id", ch); fd.append("disable_notification", "true"); fd.append("document", new Blob([await q.arrayBuffer()], { type: i.mimeType || "application/octet-stream" }), String(i.name || "lecture").slice(0, 120));
+      const fd = new FormData(); fd.append("chat_id", ch); fd.append("disable_notification", "true"); fd.append("caption", cap); fd.append("document", new Blob([await q.arrayBuffer()], { type: i.mimeType || "application/octet-stream" }), String(i.name || "lecture").slice(0, 120));
       const r: any = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`, { method: "POST", body: fd, signal: AbortSignal.timeout(40000) }).then((x) => x.json());
-      const d = r?.result?.document || r?.result?.audio || r?.result?.video; await save(d?.file_id ? { file_id: d.file_id } : {});
+      if (!(await ok(r))) { console.error("csync lecture", r?.description); await save({}); }
     } catch (e) { console.error("csync lecture", p.id, String(e).replace(BOT_TOKEN, "***").slice(0, 120)); await save({}); }
   }
 }

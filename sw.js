@@ -1,5 +1,5 @@
 // Service worker: يحفظ واجهة التطبيق حتى يفتح فوراً وبدون انتظار، ويحدّث بالخلفية بصمت
-const CACHE = "shoba-v123";
+const CACHE = "shoba-v124";
 // صور المحادثة (الصور والملصقات وصور الأعضاء) تنحفظ بذاكرة الجهاز وتبقى حتى لو تحدّث التطبيق
 const MEDIA = "shoba-media-v1", MEDIA_MAX = 2500;
 // المكتبات والخط (Supabase، تيليكرام، خط Readex): تنحفظ بالجهاز وتبقى، وتتحدث بالخلفية
@@ -18,6 +18,8 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // الفيديو: المحفوظ يشتغل من الجهاز (حتى التقديم والترجيع)، والي بعده ما محفوظ يمشي من النت عادي
+  if (isVid(url)) { e.respondWith(vidHit(req)); return; }
   // صور المحادثة: من ذاكرة الجهاز فوراً، وتنجاب من النت مرة وحدة بس
   if (url.hostname.endsWith("supabase.co") && !req.headers.has("range")) {
     const p = url.pathname, q = url.searchParams;
@@ -86,6 +88,24 @@ self.addEventListener("fetch", (e) => {
     })));
   }
 });
+// فيديوهات الإعلانات: نسخ GitHub الجاهزة، ومشغّل التلي، ومخزن الملفات (الصفحة تطلب الحفظ بعد ما الطالب يشغّل الفيديو كامل)
+const VID_MAX = 12;
+function isVid(u) {
+  if (u.hostname === "cdn.jsdelivr.net" || u.hostname === "raw.githubusercontent.com") return /^\/(gh\/)?ai-babylon\/albawsala[@/]media\/v\/.+\.(mp4|webm|mov)$/i.test(u.pathname);
+  if (!u.hostname.endsWith("supabase.co")) return false;
+  return (u.pathname.endsWith("/functions/v1/tvx") && u.searchParams.has("tvs") && u.searchParams.get("t") !== "1") || (u.pathname.includes("/storage/v1/object/public/files/") && /\.(mp4|webm|mov)$/i.test(u.pathname));
+}
+async function vidHit(req) {
+  const range = req.headers.get("range"), hit = await caches.open(MEDIA).then((c) => c.match(req.url)).catch(() => null);
+  if (!hit) return range ? fetch(req) : mediaHit(req, 0);
+  if (!range) return hit;
+  const b = await hit.blob(), m = /^bytes=(\d*)-(\d*)$/.exec(range.trim()), n = b.size;
+  let from = 0, to = n - 1;
+  if (m && m[1]) { from = +m[1]; if (m[2]) to = Math.min(+m[2], n - 1); } else if (m && m[2]) from = Math.max(0, n - +m[2]);
+  if (from > to) return new Response(null, { status: 416, headers: { "content-range": "bytes */" + n } });
+  const type = hit.headers.get("content-type") || "video/mp4";
+  return new Response(b.slice(from, to + 1, type), { status: 206, headers: { "content-type": type, "accept-ranges": "bytes", "content-range": "bytes " + from + "-" + to + "/" + n, "content-length": String(to - from + 1) } });
+}
 async function mediaHit(req, maxAge, e) {
   const key = req.url, cache = await caches.open(MEDIA);
   const hit = await cache.match(key);
@@ -106,7 +126,8 @@ async function mediaHit(req, maxAge, e) {
   return net().catch(() => fetch(req));
 }
 let _trimT = 0;
-function trim(cache) { clearTimeout(_trimT); _trimT = setTimeout(async () => { try { const ks = await cache.keys(); for (let i = 0; i < ks.length - MEDIA_MAX; i++) await cache.delete(ks[i]); } catch (_) {} }, 3000); }
+function trim(cache) { clearTimeout(_trimT); _trimT = setTimeout(async () => { try { const ks = await cache.keys(); for (let i = 0; i < ks.length - MEDIA_MAX; i++) await cache.delete(ks[i]);
+  const vs = ks.filter((k) => isVid(new URL(k.url))); for (let i = 0; i < vs.length - VID_MAX; i++) await cache.delete(vs[i]); } catch (_) {} }, 3000); }
 // تطبيق الطلاب يسأل قبل ما يفتح «مكتب القسم»: هالنسخة تعرف تتركه يمر
 self.addEventListener("message", (e) => { if (e.data && e.data.type === "OFFICE_PING" && e.ports && e.ports[0]) e.ports[0].postMessage({ ok: 1 }); });
 // إشعارات الموبايل

@@ -15379,6 +15379,15 @@ new MutationObserver(() => syncBack()).observe(document.body, { childList: true 
     return VIDX.p || (VIDX.p = fetch(`https://raw.githubusercontent.com/${VREPO}/media/v/index.json?t=${Math.floor(Date.now() / 120e3)}`).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { VIDX.j = j || {}; VIDX.at = Date.now(); VIDX.p = null; return VIDX.j; })); };
   const vUrl = (key, f, size) => size && size > 19e6 ? `https://raw.githubusercontent.com/${VREPO}/media/v/${key}/${f}` : `https://cdn.jsdelivr.net/gh/${VREPO}@media/v/${key}/${f}`;
   const AUTO_MAX = 480;
+  // الفيديو الي الطالب شغّله وكمل تحميله ينحفظ بجهازه (لحد 25MB)، والمرة الجاية يشتغل من الجهاز
+  const VID_RE = /[@/]media\/v\/.+\.(mp4|webm|mov)$|\/functions\/v1\/tvx\?|\/object\/public\/files\/.+\.(mp4|webm|mov)$/i, vidDone = new Set();
+  const vidKeep = ev => { const el = ev.target; if (!el || el.tagName !== "VIDEO" || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+    const u = String(el.currentSrc || "").split("#")[0]; if (!VID_RE.test(u) || vidDone.has(u) || !el.duration || !(el.ended || el.currentTime > el.duration / 2)) return; // شاف نصه على الأقل
+    const b = el.buffered; if (!(b.length === 1 && b.start(0) < .3 && b.end(0) >= el.duration - .3)) return;
+    vidDone.add(u); fetch(u).then(r => r.ok ? r.blob() : 0).catch(() => vidDone.delete(u)); };
+  ["progress", "timeupdate", "ended"].forEach(k => document.addEventListener(k, vidKeep, true));
+  // أي جودة محفوظة بالجهاز نأشرها حتى تنختار أول شي وما ننزّل غيرها
+  const vidSaved = async L => { try { const c = await caches.open("shoba-media-v1"); for (const x of L) for (const u of [x.url, ...(x.alts || [])]) if (await c.match(u)) { x.url = u; x.saved = true; break; } } catch(e){} return L; };
   function tvPlayer(link, title, extra){
     const m = String(link || "").match(TVRE); if (!m) return false;
     const src = `${m[1]}/${m[2]}`, key = `${m[1]}_${m[2]}`; haptic();
@@ -15428,14 +15437,14 @@ new MutationObserver(() => syncBack()).observe(document.body, { childList: true 
     const stepDown = () => { const C = capped().filter(y => !y.bad), i = C.indexOf(cur); if (i > 0 && Date.now() - lastSw > 3000) switchTo(C[i - 1]); };
     const fill = () => { try { let e = 0; for (let k = 0; k < v.buffered.length; k++) e = Math.max(e, v.buffered.end(k)); const pc = v.duration ? Math.min(100, e / v.duration * 100) : 8; ld.style.setProperty("--tvf", Math.max(8, pc) + "%"); ld.hidden = pc >= 99.5; } catch(e){} };
     setInterval(() => { if (!closed) fill(); }, 700);
-    const tick = () => { if (closed || !auto || v.paused || swapping) return;
+    const tick = () => { if (closed || !auto || v.paused || swapping || cur && cur.saved) return;
       const C = capped().filter(y => !y.bad), i = C.indexOf(cur); if (i < 0 || i >= C.length - 1) return;
       let ahead = 0; for (let k = 0; k < v.buffered.length; k++) if (v.buffered.start(k) <= v.currentTime + .5) ahead = Math.max(ahead, v.buffered.end(k) - v.currentTime);
       const full = v.duration && v.buffered.length && v.buffered.end(v.buffered.length - 1) >= v.duration - .5;
       stalls = stalls.filter(s => Date.now() - s < 15000);
       if (!stalls.length && Date.now() - lastSw > 5000 && (ahead > 8 || full)) switchTo(C[i + 1]); };
-    const startList = list => { L = list; if (!L.length) return embed();
-      const pref = lsGet("tvq2", "auto"); const first = auto ? pickAuto() : (L.find(x => String(x.h) === pref) || L.filter(x => x.h <= +pref).pop() || L[0]);
+    const startList = async list => { L = await vidSaved(list); if (closed) return; if (!L.length) return embed();
+      const pref = lsGet("tvq2", "auto"); const first = auto ? L.filter(x => x.saved).pop() || pickAuto() : (L.find(x => String(x.h) === pref) || L.filter(x => x.h <= +pref).pop() || L[0]);
       paintQ(); switchTo(first, true); upT = setInterval(tick, 1500);
       setTimeout(() => { const s = ld.querySelector("span"); if (s && !ld.hidden) s.textContent = "أول مرة ينفتح ياخذ ثواني، بعدها يصير فوري…"; }, 3500); };
     vIndex().then(ix => { if (closed) return; const e = ix[key];

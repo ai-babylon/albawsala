@@ -520,7 +520,7 @@ async function explain(q: string, hist: any[], lecs: Lec[]) {
   const T = lecs.map((l) => { const s: any = (data || []).find((x: any) => x.post_id === l.id); return s ? ["المحاضرة: " + l.title + " (" + l.subject + ")", "الخلاصة: " + (s.summary || ""), "النقاط: " + (Array.isArray(s.points) ? s.points.map((p: any) => typeof p === "string" ? p : JSON.stringify(p)).join(" • ") : "").slice(0, 2500),
     "المصطلحات: " + (Array.isArray(s.terms) ? s.terms.map((t: any) => t.en + " = " + t.ar).join("، ") : "").slice(0, 1500), "التفاصيل: " + String(s.notes || "").slice(0, 6500)].join("\n") : ""; }).filter(Boolean).join("\n\n");
   const contents = [...hist.slice(-1).flatMap((h: any) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: String(h.a).slice(0, 900) }] }]), { role: "user", parts: [{ text: "سؤال الطالب: " + q.slice(0, 700) }] }];
-  const r = await gem(STUDY_SYS + "\n\n" + (T || "ما أكو محاضرة عدنا بهالموضوع."), contents, { temp: 0.3, max: 2500 }, (x) => /(?![\p{Script=Arabic}\p{Script=Latin}\p{Script=Greek}\u0640])\p{L}/u.test(x) ? "" : x.replace(/https?:\/\/\S+|\bt\.me\/\S+|(?<!\w)@\w{4,}/g, "").replace(/\*\*|`+|^#+ /gm, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500));
+  const r = await gem(STUDY_SYS + "\n\n" + (T || "ما أكو محاضرة عدنا بهالموضوع."), contents, { temp: 0.3, max: 2500, models: STRONG }, (x) => /(?![\p{Script=Arabic}\p{Script=Latin}\p{Script=Greek}\u0640])\p{L}/u.test(x) ? "" : x.replace(/https?:\/\/\S+|\bt\.me\/\S+|(?<!\w)@\w{4,}/g, "").replace(/\*\*|`+|^#+ /gm, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500));
   return r.text ? { text: r.text + (T ? "\n\n📚 " + lecs[0].title + " - " + lecs[0].subject : ""), model: r.model } : r;
 }
 const lecBtn = (l: Lec) => [{ text: ("📥 " + l.title).slice(0, 60), callback_data: "lec:" + l.id }];
@@ -887,11 +887,13 @@ function fixDay(x: string, now = Date.now()) {
   const b = new Date(now + 3 * 3600e3), ok = nrm(DAYS[(b.getUTCDay() + (b.getUTCHours() < 4 ? 0 : 1)) % 7]).slice(2);
   return x.replace(/(?:باجر|باچر|غداً|غدا|بكرة|بكره)(?:\s*[،,]?\s*)((?:يوم\s+)?(?:ال)?(أحد|احد|اثنين|إثنين|ثلاثاء|أربعاء|اربعاء|خميس|جمعة|جمعه|سبت))/g, (all, day, d) => nrm(d) === ok ? all : day);
 }
+// الموديل الأقوى أول للأسئلة والشرح، والخفيف احتياط إذا خلص حده المجاني أو تأخر
+const STRONG = ["gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"];
 async function gem(sys: string, contents: any[], o: { temp: number; max: number; json?: boolean; models?: string[]; wait?: number }, clean: (x: string) => string = (x) => x.trim()): Promise<{ text?: string; error?: string; model?: string }> {
   let error = ""; if (!GEMINI_KEY) return { error: "no key" };
   for (const model of o.models || ["gemini-flash-lite-latest", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.8-flash"]) { // السريع أول: 3.8 المجاني يتأخر أكثر من 12 ثانية
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(o.wait || 12000), headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(o.wait || (model.includes("lite") ? 12000 : 22000)), headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: o.temp, maxOutputTokens: o.max, ...(o.json ? { responseMimeType: "application/json" } : {}), ...(model.includes("lite") ? {} : { thinkingConfig: { thinkingLevel: "low" } }) } }) });
       const j: any = await r.json().catch(() => null);
       if (!r.ok) { error = `${model} ${r.status}`; console.error("edu chat", error); continue; }
@@ -910,7 +912,8 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   const prev = String(hist[hist.length - 1]?.q || ""), sched = isSched(q) || (isSched(prev) && /وين|شنو|منو|ليش|شكد|؟|\?/.test(q));
   const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
   const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me].filter(Boolean).join("\n\n");
-  return gem(sys, contents, { temp: owner ? 0.2 : 0.9, max: 1500 }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
+  const hard = owner || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
+  return gem(sys, contents, { temp: owner ? 0.2 : 0.9, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية
 async function smart(q: string, hist: any[]): Promise<{ send?: Lec[]; text?: string; model?: string } | null> {

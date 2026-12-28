@@ -1010,6 +1010,101 @@ async function ownerMem(m: any, t: string) {
   const { data } = await db.from("bot_memory").select("notes").eq("user_id", -2).maybeSingle();
   return [data?.notes ? "تعليمات حسين الدائمة:\n" + data.notes : "", await ownerWho(m, t).catch((e) => { console.error("edu who", String(e)); return ""; })].filter(Boolean).join("\n\n");
 }
+// ===== «شنو عدكم باجر؟»: البوت يسأل بالكروب. مشرف التطبيق يجاوب = ينضاف مباشرة. طالب يجاوب = طالبين غيره يأكدون، وبعدها موافقة مشرف (العملي: مشرفين ذاك الكروب، النظري: مشرفين الشعبة) =====
+const TOM_ASK = "📚 السجاجه والمشرفين، شنو عدكم باجر من واجبات وامتحانات وكوزات؟\n\nردوا على هاي الرسالة، وكل شي برد وحده، مثل: كوز معمارية الساعة 8:30\nإذا مشرف يكول ينضاف مباشرة، وإذا طالب لازم طالبين يأكدون وبعدها يوافق المشرف 🌷";
+async function askTomorrow(manual = false) {
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "tom_off"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  const bd = new Date(Date.now() + 3 * 3600e3), h = bd.getUTCHours();
+  if (!S.private_group || (!manual && (S.tom_off === "1" || h < 18 || h >= 22 || (bd.getUTCDay() + 1) % 7 > 4))) return; // المغرب، وبس إذا باجر دوام
+  if (!manual && !(await claim("tom_at", 12 * 3600))) return;
+  const d: any = await tgApi("sendMessage", { chat_id: S.private_group, text: TOM_ASK });
+  if (d?.ok) await db.from("settings").upsert({ key: "tom_msg", value: String(d.result.message_id) }, { onConflict: "key" }); else console.error("edu tom", d?.description);
+}
+async function tomWho(id: number) {
+  const [{ data: ad }, { data: ln }] = await Promise.all([db.from("admins").select("role").eq("tg_id", id).maybeSingle(), db.from("tg_links").select("web_id").eq("tg_id", id)]);
+  const { data: st } = await db.from("students").select("grp, full_name").in("tg_id", [id, ...(ln || []).map((x: any) => x.web_id)]);
+  const x = (st || []).find((r: any) => r.grp === "A" || r.grp === "B");
+  return { admin: ad?.role === "owner" || (["admin", "rep"].includes(String(ad?.role)) && !!x), owner: ad?.role === "owner", grp: x?.grp || "", name: x?.full_name || "" };
+}
+async function tomDup(b: any) {
+  if (!b.subject_id) return "";
+  const day = new Date(Date.parse(b.exam_at) + 3 * 3600e3).toISOString().slice(0, 10), from = new Date(day + "T00:00:00+03:00");
+  const { data } = await db.from("exams").select("title, exam_at, groups").eq("status", "approved").is("cancelled_at", null).eq("subject_id", b.subject_id).eq("kind", b.kind).gte("exam_at", from.toISOString()).lt("exam_at", new Date(from.getTime() + 86400e3).toISOString());
+  const x = (data || []).find((e: any) => !e.groups?.length || e.groups.some((g: string) => b.groups.includes(g)));
+  return x ? x.title + " (" + bagh(x.exam_at) + ")" : "";
+}
+async function tomPublish(b: any, by: string) {
+  if (Date.parse(b.exam_at) < Date.now()) return "الموعد مضى";
+  if (await tomDup(b)) return "موجود أصلاً بالمواعيد";
+  const { error } = await db.from("exams").insert({ subject_id: b.subject_id, title: b.title, exam_at: b.exam_at, location: b.location, note: b.note, kind: b.kind, source: "manual", status: "approved", groups: b.groups, history: [{ type: "new", at: new Date().toISOString(), by, notified: true }] });
+  if (error) { console.error("edu tom add", error.message); return "ما انحفظ، جرب مرة ثانية"; }
+  const own = (await owners())[0]; // الإعلان باسم المالك حتى ينزل بالقناة والكروب
+  const { error: e2 } = await db.from("ann_sched").insert({ tg_id: own, notify: true, send_at: new Date().toISOString(), row: { title: b.title, body: b.abody, groups: b.groups, subject_id: b.subject_id } });
+  if (e2) console.error("edu tom ann", e2.message);
+  return "";
+}
+const tomCard = (b: any) => "🗒️ " + KIND_AR[b.kind] + ": " + b.title + "\n\n" + b.abody;
+const tomKb = (id: string, v: any) => ({ inline_keyboard: [[{ text: "✅ أأكد (" + v.yes.length + " من 2)", callback_data: "tom:y:" + id }, { text: "❌ مو صح (" + v.no.length + ")", callback_data: "tom:n:" + id }]] });
+async function onTomReply(m: any, t: string) {
+  if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
+  if (/^(?:يا بوت |بوت )?(?:اسال|اسئل) عن باجر$/.test(nrm(t))) { if ((await ownerIds()).includes(Number(m.from.id))) await askTomorrow(true); return true; }
+  const c = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?سوال باجر$/.exec(nrm(t));
+  if (c) { if ((await ownerIds()).includes(Number(m.from.id))) { await db.from("settings").upsert({ key: "tom_off", value: c[1] === "وقف" ? "1" : "0" }, { onConflict: "key" }); await tgApi("sendMessage", { chat_id: m.chat.id, text: c[1] === "وقف" ? "وقفت سؤال باجر" : "رجعت أسأل عن باجر" }); } return true; }
+  const to = m.reply_to_message?.message_id; if (!to) return false;
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "tom_msg"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  if (S.private_group !== String(m.chat.id) || S.tom_msg !== String(to)) return false;
+  const who = await tomWho(m.from.id); if (!who.admin && !who.grp) return true;
+  const said = /باجر|بكره|غدا|احد|اثنين|ثلاثا|اربعا|خميس|سبت|جمعه|\d+\/\d+/.test(nrm(t)) ? t : t + " باجر";
+  const say = (text: string, kb?: any) => tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true }, ...(kb ? { reply_markup: kb } : {}) });
+  const lab = /عملي|لاب|مختبر|معمل/.test(nrm(t));
+  const d = await draftAdd("ضيف " + said + (lab && who.grp && !/(?:كروب|مجموعه) ?[ab]|\b[AB]\b/i.test(t) ? " لكروب " + who.grp : ""));
+  if (d.none || d.body?.kind === "announcement") return false; // سالفة عادية مو موعد
+  if (!d.body) { await say("ناقصة معلومة، رد على رسالة السؤال مرة ثانية واكتب المادة والساعة، مثل: كوز معمارية الساعة 8:30"); return true; }
+  const b: any = d.body, dup = await tomDup(b); if (dup) { await say("هذا موجود أصلاً بالمواعيد: " + dup); return true; }
+  if (who.admin) { const e = await tomPublish(b, who.name || "مشرف"); await say(e ? "ما انضاف: " + e : "✅ انضاف بالمواعيد وينزل الإعلان خلال دقيقة\n\n" + tomCard(b)); return true; }
+  const id = b64u(crypto.getRandomValues(new Uint8Array(12))), v = { n: 0, yes: [] as number[], no: [] as number[], by: m.from.id, name: who.name, lab, state: "open" };
+  const { error } = await db.from("bot_drafts").insert({ id, tg_id: m.from.id, body: { ...b, tom: v } });
+  if (!error) await say(tomCard(b) + "\n\nكاله " + (who.name || m.from.first_name) + "، محتاج طالبين غيره يأكدون 👇", tomKb(id, v));
+  return true;
+}
+async function onTomBtn(cq: any, act: string, id: string) {
+  const done = (text: string) => tgApi("answerCallbackQuery", { callback_query_id: cq.id, text, show_alert: true });
+  const { data: r } = await db.from("bot_drafts").select("body").eq("id", id).maybeSingle();
+  if (!r?.body?.tom) return done("انتهى هذا الطلب");
+  const b: any = r.body, v = b.tom, me = await tomWho(cq.from.id), msg = cq.message;
+  const edit = (text: string, kb?: any) => msg && tgApi("editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, text: text.slice(0, 4000), ...(kb ? { reply_markup: kb } : {}) });
+  const save = async (next: any) => !!(await db.from("bot_drafts").update({ body: { ...b, tom: { ...next, n: v.n + 1 } } }).eq("id", id).eq("body->tom->>n", String(v.n)).select("id")).data?.length; // ضغطتين سوه: وحدة تعيد
+  if (act === "ok" || act === "no") { // رد المشرف على الخاص
+    if (!me.admin) return done("هذا الزر للمشرفين");
+    if (!(await save({ ...v, state: "closed" })) || v.state === "closed") { await edit("سبق ورد عليه مشرف\n\n" + tomCard(b)); return done("سبق ورد عليه مشرف"); }
+    const e = act === "ok" ? await tomPublish(b, me.name || "مشرف") : "";
+    await edit((act === "no" ? "❌ انرفض" : e ? "ما انضاف: " + e : "✅ انضاف وينزل الإعلان") + "\n\n" + tomCard(b));
+    return done("تمام");
+  }
+  if (v.state !== "open") return done("خلص، صار عند المشرفين");
+  if (me.admin && act === "y") { // مشرف أكد بالكروب = ينضاف مباشرة
+    if (!(await save({ ...v, state: "closed" }))) return done("اضغط مرة ثانية");
+    const e = await tomPublish(b, me.name || "مشرف"); await edit((e ? "ما انضاف: " + e : "✅ أكده مشرف وانضاف") + "\n\n" + tomCard(b)); return done("تمام");
+  }
+  if (!me.grp || (v.lab && !b.groups.includes(me.grp))) return done(v.lab ? "هذا عملي، يأكده طلاب نفس الكروب" : "التأكيد لطلاب A و B");
+  if (cq.from.id === v.by) return done("إنت الي كلته، ننتظر غيرك");
+  if (v.yes.includes(cq.from.id) || v.no.includes(cq.from.id)) return done("صوتك محسوب");
+  const next = { ...v, yes: act === "y" ? [...v.yes, cq.from.id] : v.yes, no: act === "n" ? [...v.no, cq.from.id] : v.no };
+  next.state = next.yes.length >= 2 ? "admin" : next.no.length >= 2 ? "closed" : "open";
+  if (!(await save(next))) return done("اضغط مرة ثانية");
+  if (next.state === "closed") { await edit("❌ طالبين كالوا مو صح\n\n" + tomCard(b)); return done("انسجل"); }
+  if (next.state === "open") { await edit(tomCard(b) + "\n\nكاله " + v.name + "، محتاج طالبين غيره يأكدون 👇", tomKb(id, next)); return done("انسجل"); }
+  const { data: ads } = await db.from("admins").select("tg_id").in("role", ["owner", "admin", "rep"]).gt("tg_id", 0);
+  let told = 0;
+  for (const a of ads || []) {
+    const w = await tomWho(a.tg_id); if (!w.admin || (v.lab && !w.owner && !b.groups.includes(w.grp))) continue;
+    const x: any = await tgApi("sendMessage", { chat_id: a.tg_id, text: "طلاب أكدوا هذا الموعد (" + (v.lab ? "عملي" : "نظري") + ")، تنشره؟\nكاله: " + v.name + "\n\n" + tomCard(b), reply_markup: { inline_keyboard: [[{ text: "✅ انشر", callback_data: "tom:ok:" + id }, { text: "❌ ارفض", callback_data: "tom:no:" + id }]] } });
+    if (x?.ok) told++;
+  }
+  await edit("✅ أكدوه طالبين، " + (told ? "وهسه عند " + (v.lab ? "مشرفين الكروب" : "مشرفين الشعبة") + " حتى يوافقون" : "بس ما كدرت أوصل لمشرف، خلي مشرف يضغط أأكد") + "\n\n" + tomCard(b), told ? undefined : tomKb(id, { ...next, state: "open" }));
+  if (!told) await db.from("bot_drafts").update({ body: { ...b, tom: { ...next, state: "open", n: v.n + 2 } } }).eq("id", id);
+  return done("انسجل، شكراً");
+}
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID, called = toBot || CALLED.test(nrm(t)); if (!cmd && !called) return;
@@ -1049,7 +1144,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onChat(m, t).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then((x) => x || onChat(m, t)).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -1096,6 +1191,7 @@ async function onUpdate(u: any) {
   if (u?.edited_message) { try { await onWords(u.edited_message, String(u.edited_message.text || "").trim(), true); } catch (e) { console.error(e); } return; } // تعديل الرسالة لإضافة كلمة ممنوعة
   if (u?.message) { try { await onMsg(u.message); } catch (e) { console.error(e); } return; }
   const cq = u?.callback_query; if (!cq) return;
+  const tom = /^tom:(y|n|ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (tom) { try { await onTomBtn(cq, tom[1], tom[2]); } catch (e) { console.error("edu tom", String(e)); } return; }
   const ad = /^add:(ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (ad) { try { await onAddBtn(cq, ad[1] === "ok", ad[2]); } catch (e) { console.error("edu add", String(e)); } return; }
   const lc = /^lec:([0-9a-f-]{36})$/.exec(String(cq.data || "")); if (lc) { try { await onLecBtn(cq, lc[1]); } catch (e) { console.error("edu lec", String(e)); } return; }
   const m = /^edu:(yes|notyet|wrong)$/.exec(String(cq.data || ""));
@@ -1131,6 +1227,7 @@ Deno.serve(async (req) => {
     if (body.action === "report") return json(await report());
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
+    if (body.action === "chat_test" && body.tom) return json(await draftAdd("ضيف " + String(body.tom))); // فحص فهم الرد بدون نشر
     if (body.action === "chat_test" && body.ask) { const who = await ownerMem({}, String(body.ask)); return json({ who, ...(await chatAI(String(body.ask), "", "", [], true, false, who)) }); }
     if (body.action === "chat_test" && body.place) return json(await placeOf(Number(body.place))); // فحص عضو بدون أي فعل
     if (body.action === "chat_test" && body.judge) return json({ honor: body.judge.map((x: any) => honorAt(nrm(String(x)), true)), verdict: await judge(body.judge.map(String)) }); // تجربة الحكم بدون أي فعل
@@ -1149,7 +1246,7 @@ Deno.serve(async (req) => {
       if (body.invite) { const { data: pg } = await db.from("settings").select("value").eq("key", "private_group").maybeSingle(), l: any = await tgApi("createChatInviteLink", { chat_id: pg?.value, member_limit: 1, expire_date: Math.floor(Date.now() / 1000) + 7 * 86400 }); if (!l?.ok) return json({ ok: false, error: l?.description }); kb = { inline_keyboard: [[{ text: "الدخول إلى المجموعة", url: l.result.invite_link }]] }; }
       const r: any = await tgApi("sendMessage", { chat_id: Number(body.id), text: String(body.text || "").slice(0, 2000), ...(kb ? { reply_markup: kb } : {}) }); return json({ ok: !!r?.ok, error: r?.description }); } // رسالة خاصة لعضو بطلب المالك
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
-    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
+    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });
   }
   if (body.action === "map_get") return json({ ok: true, ov: await mapGet() });

@@ -910,7 +910,7 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   const prev = String(hist[hist.length - 1]?.q || ""), sched = isSched(q) || (isSched(prev) && /وين|شنو|منو|ليش|شكد|؟|\?/.test(q));
   const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
   const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me].filter(Boolean).join("\n\n");
-  return gem(sys, contents, { temp: owner ? 0.2 : 0.9, max: 1500 }, (raw) => foreign(raw) ? "" : fixDay(chatClean(raw)));
+  return gem(sys, contents, { temp: owner ? 0.2 : 0.9, max: 1500 }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية
 async function smart(q: string, hist: any[]): Promise<{ send?: Lec[]; text?: string; model?: string } | null> {
@@ -1002,6 +1002,7 @@ async function ownerWho(m: any, t: string): Promise<string> {
   const words = new Set(nrm(t + " " + String(re?.text || "")).split(/[^\p{L}]+/u).filter((w) => w.length >= 3));
   for (const w of [...words]) if (/^[وبل]/.test(w) && w.length > 3) words.add(w.slice(1));
   const hit = (all || []).filter((x: any) => { const first = nrm(String(x.full_name || "")).split(" ")[0]; return first.length >= 3 && words.has(first) && !/^(?:حسين|علي|عبد)$/.test(first); });
+  hit.sort((x: any, y: any) => Number(!/^[AB]$/.test(x.grp || "")) - Number(!/^[AB]$/.test(y.grp || ""))); // كروب A وB أول
   if (hit.length) out.push(...hit.slice(0, 8).map(line)); if (hit.length > 8) out.push("- وغيرهم " + (hit.length - 8) + " بنفس الاسم");
   return out.length ? "منو الي ممكن يقصده (من بيانات التطبيق):\n" + out.join("\n") : "";
 }

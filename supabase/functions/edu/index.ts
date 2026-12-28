@@ -782,6 +782,9 @@ async function placeOf(id: number): Promise<{ state: "staff" | "ab" | "other" | 
   const [{ data: ad, error: e1 }, { data: ln, error: e2 }] = await Promise.all([db.from("admins").select("tg_id").eq("tg_id", id).limit(1), db.from("tg_links").select("web_id").eq("tg_id", id)]);
   if (e1 || e2) return { state: "error" };
   if (ad?.length) return { state: "staff" };
+  const { data: keep, error: e3 } = await db.from("settings").select("key").eq("key", "clean_skip:" + id);
+  if (e3) return { state: "error" };
+  if (keep?.length) return { state: "staff" }; // مستثنى بأمر المالك
   const { data: st, error } = await db.from("students").select("grp, full_name").in("tg_id", [id, ...(ln || []).map((x: any) => x.web_id)]);
   if (error) return { state: "error" }; // ما نشيل أحد إذا القراءة فشلت
   const ab = (st || []).find((x: any) => x.grp === "A" || x.grp === "B"); if (ab) return { state: "ab", grp: ab.grp, name: ab.full_name };
@@ -1118,7 +1121,10 @@ Deno.serve(async (req) => {
       const w = (Array.isArray(body.words) ? body.words : []).map((x: any) => wnrm(String(x)).replace(/[^\p{L}\p{N} ]/gu, "").trim()).filter(Boolean).slice(0, 10); if (!pg?.value || !["add", "del", "list"].includes(body.op) || (body.op !== "list" && !w.length)) return json({ error: "bad request" }, 400);
       const r: any = await wordsSet(body.op, w, pg.value); if (body.tell && own?.[0]) r.told = !!(await tgApi("sendMessage", { chat_id: own[0].tg_id, text: r.text.slice(0, 4000) }))?.ok; return json(r);
     }
-    if (body.action === "dm") { const r: any = await tgApi("sendMessage", { chat_id: Number(body.id), text: String(body.text || "").slice(0, 2000) }); return json({ ok: !!r?.ok, error: r?.description }); } // رسالة خاصة لعضو بطلب المالك
+    if (body.action === "dm") { // invite: true يضيف زر رابط دخول لشخص واحد لكروب الطلاب
+      let kb: any;
+      if (body.invite) { const { data: pg } = await db.from("settings").select("value").eq("key", "private_group").maybeSingle(), l: any = await tgApi("createChatInviteLink", { chat_id: pg?.value, member_limit: 1, expire_date: Math.floor(Date.now() / 1000) + 7 * 86400 }); if (!l?.ok) return json({ ok: false, error: l?.description }); kb = { inline_keyboard: [[{ text: "الدخول إلى المجموعة", url: l.result.invite_link }]] }; }
+      const r: any = await tgApi("sendMessage", { chat_id: Number(body.id), text: String(body.text || "").slice(0, 2000), ...(kb ? { reply_markup: kb } : {}) }); return json({ ok: !!r?.ok, error: r?.description }); } // رسالة خاصة لعضو بطلب المالك
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
     if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });

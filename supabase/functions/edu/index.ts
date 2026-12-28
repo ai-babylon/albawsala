@@ -777,6 +777,45 @@ async function onWatch(m: any, t: string) {
   await reply("⚠️ تحذير " + count + " من 2 لـ " + name + "\nخلي الكلام محترم، بعد التحذير الثاني يصير كتم 4 ساعات");
   await tell("تحذير " + count + " من 2 (فشار)");
 }
+// ===== التصفية التلقائية: الكروب لـ A و B وممثلي الشعب. المسجل بكروب ثاني يتبلغ وينشال (مو حظر دائم)، وغير المسجل ينطلب منه يسجل وما ينشال =====
+async function placeOf(id: number): Promise<{ state: "staff" | "ab" | "other" | "unknown" | "error"; grp?: string; name?: string }> {
+  const [{ data: ad, error: e1 }, { data: ln, error: e2 }] = await Promise.all([db.from("admins").select("tg_id").eq("tg_id", id).limit(1), db.from("tg_links").select("web_id").eq("tg_id", id)]);
+  if (e1 || e2) return { state: "error" };
+  if (ad?.length) return { state: "staff" };
+  const { data: st, error } = await db.from("students").select("grp, full_name").in("tg_id", [id, ...(ln || []).map((x: any) => x.web_id)]);
+  if (error) return { state: "error" }; // ما نشيل أحد إذا القراءة فشلت
+  const ab = (st || []).find((x: any) => x.grp === "A" || x.grp === "B"); if (ab) return { state: "ab", grp: ab.grp, name: ab.full_name };
+  const other = (st || []).find((x: any) => /^[C-F]$/.test(x.grp || "")); return other ? { state: "other", grp: other.grp, name: other.full_name } : { state: "unknown" };
+}
+async function onClean(m: any, t: string) {
+  if (!["group", "supergroup"].includes(m.chat.type)) return;
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "clean_off"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  if (S.private_group !== String(m.chat.id)) return;
+  const c = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?تصفيه$/.exec(nrm(t));
+  if (c) {
+    if (!(await ownerIds()).includes(Number(m.from?.id))) return;
+    const { error } = await db.from("settings").upsert({ key: "clean_off", value: c[1] === "وقف" ? "1" : "0" }, { onConflict: "key" });
+    await tgApi("sendMessage", { chat_id: m.chat.id, text: error ? "ما انحفظ، عيدها" : c[1] === "وقف" ? "وقفت التصفية التلقائية" : "رجعت التصفية التلقائية" }); return;
+  }
+  if (S.clean_off === "1") return;
+  const joined = Array.isArray(m.new_chat_members) ? m.new_chat_members : [], people = joined.length ? joined : m.sender_chat || m.left_chat_member ? [] : [m.from];
+  for (const u of people) {
+    if (!u?.id || u.is_bot) continue;
+    const p = await placeOf(u.id);
+    if (p.state === "other") {
+      const cm: any = await tgApi("getChatMember", { chat_id: m.chat.id, user_id: u.id }); if (!["member", "restricted"].includes(cm?.result?.status)) continue;
+      await tgApi("sendMessage", { chat_id: u.id, text: "هلا، كروب طلاب A و B مخصص لكروب A و B بس، وأنت مسجل بكروب " + p.grp + "، فتم إخراجك منه. إذا تسجيلك غلط وأنت من A أو B صحح كروبك بالتطبيق أو راسل ممثل شعبة 1" });
+      const d: any = await tgApi("banChatMember", { chat_id: m.chat.id, user_id: u.id }); if (!d?.ok) { console.error("edu clean", d?.description); continue; }
+      await tgApi("unbanChatMember", { chat_id: m.chat.id, user_id: u.id, only_if_banned: true });
+      await tgApi("sendMessage", { chat_id: m.chat.id, text: "🧹 تصفية تلقائية: تم إخراج عضو مو من كروب A أو B" });
+      for (const o of await ownerIds()) await tgApi("sendMessage", { chat_id: o, text: "🧹 شلت " + (p.name || u.first_name || "عضو") + " من الكروب، مسجل بكروب " + p.grp });
+    } else if (p.state === "unknown") { // مرة وحدة لكل شخص
+      const { error } = await db.from("settings").insert({ key: "clean_ask:" + u.id, value: new Date().toISOString() }); if (error) continue;
+      const name = String(u.first_name || "عضو").replace(/[<>&]/g, "");
+      await tgApi("sendMessage", { chat_id: m.chat.id, parse_mode: "HTML", text: '<a href="tg://user?id=' + u.id + '">' + name + "</a> حسابك ما مسجل بتطبيق البوصلة، افتح البوت واكتب /start وسجل اسمك الثلاثي وكروبك حتى نتأكد إنك من A أو B 🌷" });
+    }
+  }
+}
 async function onLearn(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin || m.forward_date) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "learn_off"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
@@ -956,7 +995,7 @@ async function onChat(m: any, t: string) {
     if (a?.role === "owner") { const { error } = await db.from("settings").upsert({ key: "chat_off", value: cmd[1] === "وقف" ? "1" : "0" }, { onConflict: "key" }); await tgApi("sendMessage", { chat_id: m.from.id, text: error ? "⚠️ لم يُحفظ الأمر. أعد المحاولة بعد قليل." : cmd[1] === "وقف" ? "🔕 توقف البوت عن محادثة الطلاب. للتشغيل اكتب في المجموعة: شغل المحادثة" : "💬 البوت يرد الآن على من يذكر اسمه أو يرد عليه. للإيقاف اكتب في المجموعة: وقف المحادثة" }); return; }
     if (!called) return;
   }
-  if (/^(?:يا بوت |بوت )?(?:وقف|شغل) (?:ال)?اشراف$/.test(nrm(t)) || parseMute(t) || parseWord(t) || LEARN_CMD.test(nrm(t)) || FORGET_CMD.test(nrm(t))) return;
+  if (/^(?:يا بوت |بوت )?(?:وقف|شغل) (?:ال)?(?:اشراف|تصفيه)$/.test(nrm(t)) || parseMute(t) || parseWord(t) || LEARN_CMD.test(nrm(t)) || FORGET_CMD.test(nrm(t))) return;
   if (!m.forward_origin && !m.forward_date) { // أوامر المالك تشتغل حتى لو المحادثة متوقفة
     const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle();
     if (a?.role === "owner") {
@@ -985,7 +1024,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onChat(m, t).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onChat(m, t).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -1067,6 +1106,7 @@ Deno.serve(async (req) => {
     if (body.action === "report") return json(await report());
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
+    if (body.action === "chat_test" && body.place) return json(await placeOf(Number(body.place))); // فحص عضو بدون أي فعل
     if (body.action === "chat_test" && body.judge) return json({ honor: body.judge.map((x: any) => honorAt(nrm(String(x)), true)), verdict: await judge(body.judge.map(String)) }); // تجربة الحكم بدون أي فعل
     if (body.action === "chat_test" && body.persona) return json(await persona());
     if (body.action === "chat_test" && body.add) return json(await draftAdd(String(body.add))); // تجربة «ضيف» بدون حفظ ولا نشر

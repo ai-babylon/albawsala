@@ -473,13 +473,15 @@ async function publishChannel(oauth: string, names: Map<string, Sub>, until: num
 async function sendAppFiles(a: any, row: any) {
   const store = String(await setting("files_channel")).trim().replace(/^@|^https?:\/\/t\.me\//, ""); if (!store) return 0;
   const files = (Array.isArray(a.files) ? a.files : []).map((x: any) => ({ t: String(x?.t || ""), id: Number((String(x?.url || "").match(new RegExp("^https://t\\.me/" + store + "/(\\d+)$", "i")) || [])[1]) })).filter((x: any) => x.id);
+  const key = "appfiles:" + a.id, caption = "📎 " + cut(String(a.title || "ملف"), 200); let done: any[] = []; try { done = JSON.parse((await setting(key)) || "[]"); } catch { /* */ }
+  if (!PRIVATE_RE.test(String(a.title || ""))) for (const [chat_id, message_id] of done) { const m = await tgApi("editMessageCaption", { chat_id, message_id, caption }); if (!m?.ok && !/not modified|not found/i.test(m?.description || "")) console.error("csync app caption", a.id, m?.description); } // العنوان تعدل: السطر الي جوه الملف يتعدل وياه
   let n = Number(row.files_sent) || 0; if (files.length <= n || PRIVATE_RE.test([a.title, ...files.map((x: any) => x.t)].join(" "))) return 0;
   const to = [[await channelId(), row.tg_msg], [(await setting("private_group")).match(/^-\d+$/)?.[0] || "", row.grp_tg]].filter((x) => x[0]);
   let sent = 0;
   for (const x of files.slice(n, 10)) {
     for (const [chat_id, reply] of to) {
-      const m = await tgApi("copyMessage", { chat_id, from_chat_id: "@" + store, message_id: x.id, caption: "📎 " + cut(String(a.title || x.t), 200), ...(reply ? { reply_parameters: { message_id: reply, allow_sending_without_reply: true } } : {}) });
-      if (m?.ok) sent++; else { console.error("csync app file", a.id, m?.description || "no response"); if (chat_id === to[0][0]) return sent; }
+      const m = await tgApi("copyMessage", { chat_id, from_chat_id: "@" + store, message_id: x.id, caption, ...(reply ? { reply_parameters: { message_id: reply, allow_sending_without_reply: true } } : {}) });
+      if (m?.ok) { sent++; done.push([chat_id, m.result.message_id]); await db.from("settings").upsert({ key, value: JSON.stringify(done) }, { onConflict: "key" }); } else { console.error("csync app file", a.id, m?.description || "no response"); if (chat_id === to[0][0]) return sent; }
     }
     await db.from("classroom_feed").update({ files_sent: ++n }).eq("external_id", row.external_id);
   }
@@ -726,6 +728,18 @@ Deno.serve(async (req) => {
     const [me, c, n] = await Promise.all([tgApi("getMe", {}), tgApi("getChat", { chat_id: g }), tgApi("getChatMemberCount", { chat_id: g })]);
     const bm = await tgApi("getChatMember", { chat_id: g, user_id: me?.result?.id });
     return json({ title: c?.result?.title, type: c?.result?.type, count: n?.result, bot: bm?.result?.status, can_restrict: bm?.result?.can_restrict_members, result: out });
+  }
+  if (body.action === "app_files_find") {
+    if (!(await secretOk(body))) return json({ error: "unauthorized" }, 401);
+    const { data: own } = await db.from("admins").select("tg_id").eq("role", "owner").gt("tg_id", 0).limit(1), g = (await setting("private_group")).match(/^-\d+$/)?.[0];
+    const found: any[] = [], prefix = String(body.prefix || "");
+    for (const [chat_id, from] of [[await channelId(), Number(body.channel)], [g, Number(body.group)]] as any[]) for (let i = from; chat_id && own?.[0] && prefix && i < from + 15; i++) {
+      const m = await tgApi("forwardMessage", { chat_id: own[0].tg_id, from_chat_id: chat_id, message_id: i, disable_notification: true }); if (!m?.ok) continue;
+      await tgApi("deleteMessage", { chat_id: own[0].tg_id, message_id: m.result.message_id });
+      if (String(m.result.caption || "").startsWith(prefix)) found.push([chat_id, i]);
+    }
+    if (found.length) await db.from("settings").upsert({ key: "appfiles:" + String(body.id), value: JSON.stringify(found) }, { onConflict: "key" });
+    return json({ found });
   }
   if (body.action !== "classroom_sync") return json({ error: "unknown action" }, 400);
   if (!(await syncAuthorized(body))) return json({ error: "unauthorized" }, 401);

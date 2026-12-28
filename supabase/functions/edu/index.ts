@@ -834,7 +834,7 @@ async function onLearn(m: any, t: string) {
   if (f) {
     const off = f[1] !== "تذكرني";
     const { error } = await db.from("bot_memory").upsert({ user_id: m.from.id, notes: "", off, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-    if (!error && off) { await db.from("group_msgs").delete().eq("user_id", m.from.id); await db.from("bot_examples").delete().or(`q_uid.eq.${m.from.id},a_uid.eq.${m.from.id}`); }
+    if (!error && off) { await db.from("group_msgs").delete().eq("user_id", m.from.id); await db.from("bot_examples").delete().or(`q_uid.eq.${m.from.id},a_uid.eq.${m.from.id}`); await db.from("bot_nicks").delete().eq("tg_id", m.from.id).eq("by_owner", false); }
     await say(error ? "ما انحفظ، عيدها بعد شوية" : off ? "مسحت الي أعرفه عنك، وبعد ما أحفظ سوالفك" : "صار، رجعت أتذكرك"); return;
   }
   const text = scrub(t); if (S.learn_off === "1" || text.length < 2 || PRIVATE_RE.test(text)) return;
@@ -842,6 +842,8 @@ async function onLearn(m: any, t: string) {
   const { error } = await db.from("group_msgs").insert({ user_id: m.from.id, reply_uid: m.reply_to_message?.from?.id || null, text });
   if (error) console.error("edu learn", error.message);
   await keepExample(m, text);
+  const nick = [m.from.first_name, m.from.last_name].filter(Boolean).join(" ").slice(0, 60);
+  if (nick.length >= 3) await db.from("bot_nicks").upsert({ tg_id: m.from.id, nick }, { onConflict: "tg_id,nick", ignoreDuplicates: true });
 }
 // ===== مخزن الأمثلة: (رسالة ← الرد عليها) من الكروب، ووقت الرد يسترجع الأقرب =====
 // ردود المالك كلها، ومن ردود الطلاب بس الي على سؤال دراسي. بدون أسماء، والإساءة والخاص ما ينحفظن
@@ -906,6 +908,14 @@ async function onTeach(m: any, bare: string) { // المالك متأكد منه
     if (m.chat.type !== "private") await say(d?.ok ? "دزيتها إلك على الخاص" : "افتح البوت واضغط Start أول"); return true;
   }
   if (/^انسي? (?:كل )?التعليمات$/.test(n)) { const { error } = await put(""); await say(error ? "ما انمسحت، عيدها" : "مسحت تعليماتك"); return true; }
+  const k = /^(?:ال)?لقب\s+(.{2,40}?)\s*[=:：]\s*(.{5,80})$/.exec(bare.trim());
+  if (k) {
+    const { data: all } = await db.from("students").select("tg_id, full_name, grp").limit(2000), want = nrm(k[2]).split(/\s+/);
+    const hit = (all || []).filter((x: any) => { const have = nrm(String(x.full_name || "")).split(/\s+/); return want.every((w) => have.includes(w)); });
+    if (hit.length !== 1) { await say(hit.length ? "أكثر من واحد بهالاسم، اكتب الاسم الثلاثي: " + hit.slice(0, 5).map((x: any) => x.full_name + " (" + (x.grp || "؟") + ")").join("، ") : "ما لگيت هالاسم بالتطبيق"); return true; }
+    const { error } = await db.from("bot_nicks").upsert({ tg_id: hit[0].tg_id, nick: k[1].trim(), by_owner: true }, { onConflict: "tg_id,nick" });
+    await say(error ? "ما انحفظ، عيدها" : "حفظت: " + k[1].trim() + " = " + hit[0].full_name); return true;
+  }
   const c = /^(?:تعلم|احفظ|اتعلم)(?: ?[:：]\s*|\s+)([\s\S]{3,})$/.exec(bare.trim()); if (!c) return false;
   const { error } = await put(((await get(-2)) + "\n- " + c[1].trim().slice(0, 1000)).trim().slice(-6000));
   await say(error ? "ما انحفظت، عيدها بعد شوية" : "حفظتها وألتزم بيها"); return true;
@@ -1026,6 +1036,7 @@ async function ownerWho(m: any, t: string): Promise<string> {
   if (re?.from && !re.from.is_bot) seen.set(re.from.id, re.from);
   for (const e of [...(re?.entities || []), ...(m.entities || [])]) if (e.type === "text_mention" && e.user && !e.user.is_bot) seen.set(e.user.id, e.user);
   const [{ data: all }, { data: links }] = await Promise.all([db.from("students").select("tg_id, username, full_name, grp").limit(2000), db.from("tg_links").select("web_id, tg_id").limit(2000)]);
+  const { data: nicks } = await db.from("bot_nicks").select("tg_id, nick, by_owner").limit(2000);
   const line = (x: any) => "- " + x.full_name + " | كروب " + (x.grp || "غير محدد") + (x.username ? " | @" + x.username : ""), out: string[] = [];
   for (const [id, u] of seen) {
     const web = (links || []).filter((l: any) => l.tg_id === id).map((l: any) => l.web_id), st = (all || []).find((x: any) => (x.tg_id === id || web.includes(x.tg_id)) && x.full_name);
@@ -1033,9 +1044,16 @@ async function ownerWho(m: any, t: string): Promise<string> {
   }
   const words = new Set(nrm(t + " " + String(re?.text || "")).split(/[^\p{L}]+/u).filter((w) => w.length >= 3));
   for (const w of [...words]) if (/^[وبل]/.test(w) && w.length > 3) words.add(w.slice(1));
-  const hit = (all || []).filter((x: any) => { const first = nrm(String(x.full_name || "")).split(" ")[0]; return first.length >= 3 && words.has(first) && !/^(?:حسين|علي|عبد)$/.test(first); });
-  hit.sort((x: any, y: any) => Number(!/^[AB]$/.test(x.grp || "")) - Number(!/^[AB]$/.test(y.grp || ""))); // كروب A وB أول
-  if (hit.length) out.push(...hit.slice(0, 8).map(line)); if (hit.length > 8) out.push("- وغيرهم " + (hit.length - 8) + " بنفس الاسم");
+  const common = /^(?:حسين|علي|عبد|محمد|احمد)$/, plain = (v: string) => nrm(v).split(/[^\p{L}]+/u).filter((w) => w.length >= 3);
+  const nickOf = (x: any) => { const ids = [x.tg_id, ...(links || []).filter((l: any) => l.web_id === x.tg_id).map((l: any) => l.tg_id)];
+    return (nicks || []).filter((n: any) => ids.includes(n.tg_id) && plain(n.nick).some((w) => words.has(w) && !common.test(w))).sort((p: any, q: any) => Number(q.by_owner) - Number(p.by_owner))[0]; };
+  const scored = (all || []).map((x: any) => { const parts = [...new Set(plain(String(x.full_name || "")))], n = parts.filter((w) => words.has(w)).length, k = nickOf(x);
+    const first = parts[0] || "", score = k ? (k.by_owner ? 10 : 5) : n >= 2 ? n : first && words.has(first) && !common.test(first) ? 1 : 0;
+    return { x, k, score }; }).filter((v: any) => v.score);
+  const best = Math.max(0, ...scored.map((v: any) => v.score));
+  const hit = scored.filter((v: any) => best < 2 || v.score === best); // اسم كامل أو لقب يغلب التشابه بالاسم الأول
+  hit.sort((p: any, q: any) => Number(!/^[AB]$/.test(p.x.grp || "")) - Number(!/^[AB]$/.test(q.x.grp || ""))); // كروب A وB أول
+  if (hit.length) out.push(...hit.slice(0, 8).map((v: any) => line(v.x) + (v.k ? " | لقبه/اسمه بالتلگرام: " + v.k.nick : ""))); if (hit.length > 8) out.push("- وغيرهم " + (hit.length - 8) + " بنفس الاسم");
   return out.length ? "منو الي ممكن يقصده (من بيانات التطبيق):\n" + out.join("\n") : "";
 }
 async function ownerMem(m: any, t: string) {

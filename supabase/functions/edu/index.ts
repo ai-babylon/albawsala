@@ -919,6 +919,12 @@ async function onTeach(m: any, bare: string) { // المالك متأكد منه
     const { error } = await db.from("bot_nicks").upsert({ tg_id: hit[0].tg_id, nick: k[1].trim(), by_owner: true }, { onConflict: "tg_id,nick" });
     await say(error ? "ما انحفظ، عيدها" : "حفظت: " + k[1].trim() + " = " + hit[0].full_name); return true;
   }
+  const rm = /^(راميزيم|دوس رامي|مرهلا|هدي رامي)$/.exec(n);
+  if (rm) {
+    const on = rm[1] === "راميزيم" || rm[1] === "دوس رامي";
+    const { error } = await db.from("settings").upsert({ key: "rami_roast", value: on ? "1" : "0" }, { onConflict: "key" });
+    await say(error ? "ما انحفظ، عيدها" : on ? "😈 راميزيم: من هسه أدوس برامي" : "😇 مرهلا: رجعت مؤدب ويا رامي"); return true;
+  }
   const c = /^(?:تعلم|احفظ|اتعلم)(?: ?[:：]\s*|\s+)([\s\S]{3,})$/.exec(bare.trim()); if (!c) return false;
   const { error } = await put(((await get(-2)) + "\n- " + c[1].trim().slice(0, 1000)).trim().slice(-6000));
   await say(error ? "ما انحفظت، عيدها بعد شوية" : "حفظتها وألتزم بيها"); return true;
@@ -955,10 +961,10 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   if (!GEMINI_KEY) return { error: "no key" };
   const contents = [...hist.flatMap((h) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: String(h.a).slice(0, 400) }] }]), { role: "user", parts: [{ text: (bot ? `رسالتك الي رد عليها: «${bot.slice(0, 500)}»\n\n` : "") + "رد الطالب: " + q.slice(0, 1200) }] }];
   const prev = String(hist[hist.length - 1]?.q || ""), sched = isSched(q) || (isSched(prev) && /وين|شنو|منو|ليش|شكد|؟|\?/.test(q));
-  const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو رامي، وحسين كال دوس بيه. قشمره بقوة وبلسان حاد ومضحك وبرد قصير، وإذا سألك شي جاوبه وويا الجواب طگة. القشمرة على حچيه وتصرفاته بس: ممنوع الفشار وأي شي على أهله أو عرضه أو دينه أو شكله أو أي شي خاص بيه. وإذا بان زعلان صدك أو كال كافي، وكف واعتذرله بلطف. هذا إله وحده، مو لغيره." : "";
+  const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
   const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me].filter(Boolean).join("\n\n");
   const hard = owner || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
-  const roast = rami && !owner;
+  const roast = rami && !owner && (await db.from("settings").select("value").eq("key", "rami_roast").maybeSingle()).data?.value !== "0";
   return gem(roast ? RAMI_SYS : sys, roast ? contents.slice(-1) : contents, { temp: owner ? 0.2 : 0.9, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية

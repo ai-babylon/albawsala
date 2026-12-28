@@ -908,9 +908,9 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   if (!GEMINI_KEY) return { error: "no key" };
   const contents = [...hist.flatMap((h) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: String(h.a).slice(0, 400) }] }]), { role: "user", parts: [{ text: (bot ? `رسالتك الي رد عليها: «${bot.slice(0, 500)}»\n\n` : "") + "رد الطالب: " + q.slice(0, 1200) }] }];
   const prev = String(hist[hist.length - 1]?.q || ""), sched = isSched(q) || (isSched(prev) && /وين|شنو|منو|ليش|شكد|؟|\?/.test(q));
-  const me = owner ? "الي يحچي وياك هسه هو حسين نفسه، مالك الكروب. إذا ناديته كول حسين. وياه مؤدب ومحترم دائماً، وما ترد عليه بحدة أبد، وبدون مدح زايد." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
+  const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
   const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me].filter(Boolean).join("\n\n");
-  return gem(sys, contents, { temp: 0.9, max: 1500 }, (raw) => foreign(raw) ? "" : fixDay(chatClean(raw)));
+  return gem(sys, contents, { temp: owner ? 0.2 : 0.9, max: 1500 }, (raw) => foreign(raw) ? "" : fixDay(chatClean(raw)));
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية
 async function smart(q: string, hist: any[]): Promise<{ send?: Lec[]; text?: string; model?: string } | null> {
@@ -988,6 +988,27 @@ async function onOrder(m: any, t: string) { // المالك متأكد منه ق
   else await done(await tgApi("deleteMessage", p));
   return true;
 }
+// للمالك بس: منو الي يقصده (الرسالة الي رد عليها، المنشن، أو الاسم) من بيانات التطبيق: الاسم والكروب واليوزر فقط
+async function ownerWho(m: any, t: string): Promise<string> {
+  const re = m.reply_to_message, seen = new Map<number, any>();
+  if (re?.from && !re.from.is_bot) seen.set(re.from.id, re.from);
+  for (const e of [...(re?.entities || []), ...(m.entities || [])]) if (e.type === "text_mention" && e.user && !e.user.is_bot) seen.set(e.user.id, e.user);
+  const [{ data: all }, { data: links }] = await Promise.all([db.from("students").select("tg_id, username, full_name, grp").limit(2000), db.from("tg_links").select("web_id, tg_id").limit(2000)]);
+  const line = (x: any) => "- " + x.full_name + " | كروب " + (x.grp || "غير محدد") + (x.username ? " | @" + x.username : ""), out: string[] = [];
+  for (const [id, u] of seen) {
+    const web = (links || []).filter((l: any) => l.tg_id === id).map((l: any) => l.web_id), st = (all || []).find((x: any) => (x.tg_id === id || web.includes(x.tg_id)) && x.full_name);
+    out.push((u === re?.from ? "صاحب الرسالة الي رد عليها حسين" : "الممنشن") + " (اسمه بالتلگرام " + [u.first_name, u.last_name].filter(Boolean).join(" ") + "): " + (st ? line(st).slice(2) : "ما مسجل بالتطبيق"));
+  }
+  const words = new Set(nrm(t + " " + String(re?.text || "")).split(/[^\p{L}]+/u).filter((w) => w.length >= 3));
+  for (const w of [...words]) if (/^[وبل]/.test(w) && w.length > 3) words.add(w.slice(1));
+  const hit = (all || []).filter((x: any) => { const first = nrm(String(x.full_name || "")).split(" ")[0]; return first.length >= 3 && words.has(first) && !/^(?:حسين|علي|عبد)$/.test(first); });
+  if (hit.length) out.push(...hit.slice(0, 8).map(line)); if (hit.length > 8) out.push("- وغيرهم " + (hit.length - 8) + " بنفس الاسم");
+  return out.length ? "منو الي ممكن يقصده (من بيانات التطبيق):\n" + out.join("\n") : "";
+}
+async function ownerMem(m: any, t: string) {
+  const { data } = await db.from("bot_memory").select("notes").eq("user_id", -2).maybeSingle();
+  return [data?.notes ? "تعليمات حسين الدائمة:\n" + data.notes : "", await ownerWho(m, t).catch((e) => { console.error("edu who", String(e)); return ""; })].filter(Boolean).join("\n\n");
+}
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID, called = toBot || CALLED.test(nrm(t)); if (!cmd && !called) return;
@@ -1015,11 +1036,11 @@ async function onChat(m: any, t: string) {
   const { data: row } = await db.from("bot_chat").insert({ user_id: m.from.id, q: t.slice(0, 700) }).select("id").single(); if (!row) return;
   await tgApi("sendChatAction", { chat_id: m.chat.id, action: "typing" });
   const [{ data: s }, { data: ad }] = await Promise.all([db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle(), db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle()]);
-  const hist = mine.filter((r: any) => r.a && Date.parse(r.created_at) > Date.now() - 12 * 3600e3).slice(0, 10).reverse();
+  const hist = mine.filter((r: any) => r.a && Date.parse(r.created_at) > Date.now() - 12 * 3600e3).slice(0, ad?.role === "owner" ? 2 : 10).reverse(); // المالك: سياق قصير حتى ما يرجع لأسلوب المزح
   const about = !toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : "", asked = about ? t + "\n(يأشر على هاي الرسالة: «" + about.slice(0, 400) + "»)" : t;
   const sm = await smart(t, hist).catch((e) => { console.error("edu smart", String(e)); return null; });
   if (sm?.send) { const say = await sendLecs(m.chat.id, m.message_id, sm.send); if (say) await tgApi("sendMessage", { chat_id: m.chat.id, text: say, reply_parameters: { message_id: m.message_id } }); await db.from("bot_chat").update({ a: say || "دزيتها: " + sm.send.map((l) => l.title).join("، ").slice(0, 300) }).eq("id", row.id); return; }
-  const r = sm?.text ? sm : await chatAI(asked, toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : "", String(s?.grp || ""), hist, ad?.role === "owner", S.chat_rami === String(m.from.id), await memory(m.from.id, t).catch(() => "")); if (!r.text) return;
+  const r = sm?.text ? sm : await chatAI(asked, toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : "", String(s?.grp || ""), hist, ad?.role === "owner", S.chat_rami === String(m.from.id), ad?.role === "owner" ? await ownerMem(m, t) : await memory(m.from.id, t).catch(() => "")); if (!r.text) return;
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ } if (words.length && hasWord(r.text, words)) return;
   const d: any = await tgApi("sendMessage", { chat_id: m.chat.id, text: r.text, reply_parameters: { message_id: m.message_id }, link_preview_options: { is_disabled: true } }); // إذا الرسالة انحذفت ما يرد
   if (d?.ok) await db.from("bot_chat").update({ a: r.text }).eq("id", row.id); else console.error("edu chat", d?.description);
@@ -1109,6 +1130,7 @@ Deno.serve(async (req) => {
     if (body.action === "report") return json(await report());
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
+    if (body.action === "chat_test" && body.ask) { const who = await ownerMem({}, String(body.ask)); return json({ who, ...(await chatAI(String(body.ask), "", "", [], true, false, who)) }); }
     if (body.action === "chat_test" && body.place) return json(await placeOf(Number(body.place))); // فحص عضو بدون أي فعل
     if (body.action === "chat_test" && body.judge) return json({ honor: body.judge.map((x: any) => honorAt(nrm(String(x)), true)), verdict: await judge(body.judge.map(String)) }); // تجربة الحكم بدون أي فعل
     if (body.action === "chat_test" && body.persona) return json(await persona());

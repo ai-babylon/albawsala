@@ -460,6 +460,7 @@ async function publishChannel(oauth: string, names: Map<string, Sub>, until: num
     const ok = m?.ok || r.tg_msg && /not modified|not found/i.test(m?.description || "");
     if (ok && group && r.grp !== "open" && !r.grp_msgs && !r.ai?.private && !PRIVATE_RE.test(r.title)) r.grp_tg = await mirrorGroup(group, r, names.get(r.subject_id)).catch((e) => { console.error("csync mirror", e); return r.grp_tg ?? null; });
     if (ok) await save({ grp_tg: r.grp_tg ?? null, tg_msg: r.tg_msg || m.result.message_id, done_at: new Date().toISOString(), err: null, edit: null });
+    if (ok && r.ann_id && String(r.external_id).startsWith("app:")) { const { data: a } = await db.from("announcements").select("id, title, files").eq("id", r.ann_id).maybeSingle(); if (a) await sendAppFiles(a, { ...r, tg_msg: r.tg_msg || m.result.message_id }); }
     else {
       const e = m?.description || "no response"; console.error("csync channel", r.external_id, e);
       await save({ err: cut(e, 300), tries: r.tries + 1 });
@@ -467,6 +468,22 @@ async function publishChannel(oauth: string, names: Map<string, Sub>, until: num
     }
     await sleep(3100); // حد التلي 20 رسالة بالدقيقة للقناة
   }
+}
+// مرفقات إعلان المالك (المرفوعة على قناة الملفات) تنزل ملفات بالقناة والكروب تحت التبليغ. files_sent = شكد انرسل، حتى ما يتكرر. النتائج والدرجات ما تنزل
+async function sendAppFiles(a: any, row: any) {
+  const store = String(await setting("files_channel")).trim().replace(/^@|^https?:\/\/t\.me\//, ""); if (!store) return 0;
+  const files = (Array.isArray(a.files) ? a.files : []).map((x: any) => ({ t: String(x?.t || ""), id: Number((String(x?.url || "").match(new RegExp("^https://t\\.me/" + store + "/(\\d+)$", "i")) || [])[1]) })).filter((x: any) => x.id);
+  let n = Number(row.files_sent) || 0; if (files.length <= n || PRIVATE_RE.test([a.title, ...files.map((x: any) => x.t)].join(" "))) return 0;
+  const to = [[await channelId(), row.tg_msg], [(await setting("private_group")).match(/^-\d+$/)?.[0] || "", row.grp_tg]].filter((x) => x[0]);
+  let sent = 0;
+  for (const x of files.slice(n, 10)) {
+    for (const [chat_id, reply] of to) {
+      const m = await tgApi("copyMessage", { chat_id, from_chat_id: "@" + store, message_id: x.id, caption: "📎 " + cut(String(a.title || x.t), 200), ...(reply ? { reply_parameters: { message_id: reply, allow_sending_without_reply: true } } : {}) });
+      if (m?.ok) sent++; else { console.error("csync app file", a.id, m?.description || "no response"); if (chat_id === to[0][0]) return sent; }
+    }
+    await db.from("classroom_feed").update({ files_sent: ++n }).eq("external_id", row.external_id);
+  }
+  return sent;
 }
 // إعلان المالك من التطبيق: ينزل بالقناة ونسخة بكروب الطلاب خلال ثواني (الـ trigger ann_to_channel_t ينادي هنا)، وإذا تعدل يتعدل بمكانه
 async function publishApp(id: string) {
@@ -479,7 +496,7 @@ async function publishApp(id: string) {
   if (old && !old.tg_msg && !old.err) { await sleep(5000); old = await find(); if (!old?.tg_msg) return { skipped: "in progress" }; }
   const txt = { subject_id: a.subject_id, title: cut(String(a.title || "").trim(), 200), body: safeText(String(a.title || ""), String(a.body || "").trim()) || null };
   if (old && !old.tg_msg) return { skipped: "queued" }; // فشل قبل: المزامنة تعيده
-  if (old && old.title === txt.title && (old.body || null) === txt.body && old.subject_id === txt.subject_id) return { skipped: "same" };
+  if (old && old.title === txt.title && (old.body || null) === txt.body && old.subject_id === txt.subject_id) return { skipped: "same", files: await sendAppFiles(a, old) };
   if (!old && older({ published_at: a.created_at }, 24)) return { skipped: "old" };
   if (!old) {
     const { data: got } = await db.from("classroom_feed").upsert({ external_id: ext, ann_id: a.id, ...txt, published_at: a.created_at, mats: [], done_at: new Date().toISOString() }, { onConflict: "external_id", ignoreDuplicates: true }).select("external_id");
@@ -496,7 +513,8 @@ async function publishApp(id: string) {
   const group = (await setting("private_group")).match(/^-\d+$/)?.[0] || ""; // النص نظيف من الأسماء بـ safeText، فالنسختين نفس الشي
   if (group) r.grp_tg = await mirrorGroup(group, r, sub).catch((e) => { console.error("csync mirror", e); return r.grp_tg ?? null; });
   await save({ ...txt, edited_at: r.edited_at, tg_msg: r.tg_msg || m.result.message_id, grp_tg: r.grp_tg ?? null, err: null, done_at: new Date().toISOString() });
-  return { ok: true, edited: !!old, channel: r.tg_msg || m.result.message_id, group: r.grp_tg ?? null };
+  const files = await sendAppFiles(a, { ...r, tg_msg: r.tg_msg || m.result.message_id });
+  return { files, ok: true, edited: !!old, channel: r.tg_msg || m.result.message_id, group: r.grp_tg ?? null };
 }
 // ===== الخاص: قوائم النتائج الكاملة للكروب الخاص (grp=open)، والمنشور الموجه للمالك برسالة البوت (grp=me) =====
 // النص ينجاب من Classroom وقت الإرسال وما ينحفظ بالقاعدة. الكروب ينفحص كل مرة: إذا صار عام ما ننشر بيه أسماء

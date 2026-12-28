@@ -1057,7 +1057,7 @@ Deno.serve(async (req) => {
   }
   let body: any = {};
   try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
-  if (["send", "ask", "report", "resend", "auto", "whinfo", "setwh", "reask", "words", "chat_test"].includes(body.action)) {
+  if (["send", "ask", "report", "resend", "auto", "whinfo", "setwh", "reask", "words", "chat_test", "dm"].includes(body.action)) {
     const { data: s } = await db.from("settings").select("value").eq("key", "sync_secret").maybeSingle();
     if (!s?.value || body.secret !== s.value) return json({ error: "unauthorized" }, 401);
     if (body.action === "ask") return json({ ok: true, ...(await askAll()) });
@@ -1078,6 +1078,7 @@ Deno.serve(async (req) => {
       const w = (Array.isArray(body.words) ? body.words : []).map((x: any) => wnrm(String(x)).replace(/[^\p{L}\p{N} ]/gu, "").trim()).filter(Boolean).slice(0, 10); if (!pg?.value || !["add", "del", "list"].includes(body.op) || (body.op !== "list" && !w.length)) return json({ error: "bad request" }, 400);
       const r: any = await wordsSet(body.op, w, pg.value); if (body.tell && own?.[0]) r.told = !!(await tgApi("sendMessage", { chat_id: own[0].tg_id, text: r.text.slice(0, 4000) }))?.ok; return json(r);
     }
+    if (body.action === "dm") { const r: any = await tgApi("sendMessage", { chat_id: Number(body.id), text: String(body.text || "").slice(0, 2000) }); return json({ ok: !!r?.ok, error: r?.description }); } // رسالة خاصة لعضو بطلب المالك
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
     if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });

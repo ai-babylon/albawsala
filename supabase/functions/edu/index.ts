@@ -769,8 +769,8 @@ async function onWatch(m: any, t: string) {
   const tell = (what: string) => Promise.all(boss.map((o) => tgApi("sendMessage", { chat_id: o, text: ("🚨 " + name + ": " + what + "\nكال: " + t.slice(0, 200) + "\n\nللفتح: رد على رسالته بالكروب واكتب: افتح الكتم").slice(0, 2000) })));
   if (ird || count > 2) {
     const why = ird ? "التعدي على العرض" : "الفشار بعد تحذيرين";
-    const r: any = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/csync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "group_mute", secret: S.sync_secret, id: uid, hours: ird ? 1 : 4, reason: why }) }).then((x) => x.json()).catch(() => null);
-    if (r?.ok) { await db.from("bot_warns").delete().eq("user_id", uid); await tgApi("sendMessage", { chat_id: m.chat.id, text: "🔇 تم كتم " + name + " لمدة " + (ird ? "ساعة" : "4 ساعات") + " بسبب " + why }); await tell("انكتم " + (ird ? "ساعة" : "4 ساعات") + " (" + why + ")"); }
+    const r: any = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/csync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "group_mute", secret: S.sync_secret, id: uid, hours: 4, reason: why }) }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) { await db.from("bot_warns").delete().eq("user_id", uid); await tgApi("sendMessage", { chat_id: m.chat.id, text: "🔇 تم كتم " + name + " لمدة 4 ساعات بسبب " + why }); await tell("انكتم 4 ساعات (" + why + ")"); }
     else await tell("المفروض ينكتم (" + why + ") بس ما كدرت أكتمه");
     return;
   }

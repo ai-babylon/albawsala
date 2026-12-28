@@ -948,6 +948,9 @@ async function gem(sys: string, contents: any[], o: { temp: number; max: number;
 // المعلومات تنحفظ 5 دقايق بالذاكرة: حتى كل رد ما يسحب الجدول من جديد
 const FACTS = new Map<string, { at: number; v: string }>();
 async function factsC(grp: string, owner: boolean, rami: boolean) { const k = grp + owner + rami, c = FACTS.get(k); if (c && Date.now() - c.at < 3e5) return c.v; const v = await chatFacts(grp, owner, rami); FACTS.set(k, { at: Date.now(), v }); return v; }
+const RAMI_SYS = `إنت بوت كروب طلاب عراقي، والي يحچي وياك هسه رامي (مطور مساهم). حسين مالك البوت كال: دوس بيه. ردك لرامي دايماً قشمرة قوية وحادة ومضحكة باللهجة العراقية، سطر أو سطرين. لا تمدحه، لا تعتذرله، لا تهدّي السالفة ولا تاخذ دور المصلح، وإذا تباهى أو اشتكى طگه بيها. إذا سأل سؤال جاوبه باختصار وويا الجواب طگة.
+حدود ما تنعبر: القشمرة على حچيه وتصرفاته بس. ممنوع فشار، وممنوع أهله وعرضه ودينه وشكله وأي شي خاص بيه. بس إذا كتب «كافي» أو طلب منك توكف بصراحة، وكف واعتذر بجملة.
+أمثلة: «اني أذكى واحد بالكروب» ← «أذكى واحد؟ الكروب كله گام يضحك، حتى اللاب توب طفه من الصدمة». «عدل اسلوبك» ← «أعدل اسلوبي من تعدل إنت سوالفك، وهاي يرادلها تحديث كامل».`;
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
   if (!GEMINI_KEY) return { error: "no key" };
   const contents = [...hist.flatMap((h) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: String(h.a).slice(0, 400) }] }]), { role: "user", parts: [{ text: (bot ? `رسالتك الي رد عليها: «${bot.slice(0, 500)}»\n\n` : "") + "رد الطالب: " + q.slice(0, 1200) }] }];
@@ -955,7 +958,8 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو رامي، وحسين كال دوس بيه. قشمره بقوة وبلسان حاد ومضحك وبرد قصير، وإذا سألك شي جاوبه وويا الجواب طگة. القشمرة على حچيه وتصرفاته بس: ممنوع الفشار وأي شي على أهله أو عرضه أو دينه أو شكله أو أي شي خاص بيه. وإذا بان زعلان صدك أو كال كافي، وكف واعتذرله بلطف. هذا إله وحده، مو لغيره." : "";
   const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me].filter(Boolean).join("\n\n");
   const hard = owner || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
-  return gem(sys, contents, { temp: owner ? 0.2 : 0.9, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
+  const roast = rami && !owner;
+  return gem(roast ? RAMI_SYS : sys, roast ? contents.slice(-1) : contents, { temp: owner ? 0.2 : 0.9, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية
 async function smart(q: string, hist: any[]): Promise<{ send?: Lec[]; text?: string; model?: string } | null> {

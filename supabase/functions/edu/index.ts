@@ -670,7 +670,8 @@ const isApp = (q: string) => /تطبيق|بوصله|موقع|شلون|وين|ا�
 // الطالب يكتب «انساني» فيمسح، و«تذكرني» يرجع. المالك يكتب «وقف التعلم» / «شغل التعلم».
 const LEARN_CMD = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?تعلم$/, FORGET_CMD = /^(?:يا بوت |بوت )?(انساني|انسني|تذكرني)$/;
 const scrub = (x: string) => x.replace(/https?:\/\/\S+|\bt\.me\/\S+|\S+@\S+\.\S+|@\w{3,}/g, "").replace(/\+?[\d٠-٩](?:[ -]?[\d٠-٩]){6,}/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
-const LEARN_SYS = `تحلل سوالف كروب طلاب عراقيين حتى بوت الكروب يصير نسخة من حسين (مالك الكروب) ويعرف أفضل رد على كل طالب. رجّع JSON فقط: {"owner":"...","group":"...","people":{"u1":"..."},"study":"..."}.
+const LEARN_SYS = `تحلل سوالف كروب طلاب عراقيين حتى بوت الكروب يصير نسخة من حسين (مالك الكروب) ويعرف أفضل رد على كل طالب. رجّع JSON فقط: {"owner":"...","group":"...","people":{"u1":"..."},"study":"...","nicks":{"u1":"لقبه"}}.
+nicks: إذا الباقين ينادون طالب بلقب أو اسم دلع (يبين من الردود عليه)، اكتب اللقب كلمة أو كلمتين. بس الي متأكد منه وبدون أي لقب مسيء، وإذا ماكو رجّع {}. هذا الاستثناء الوحيد من منع الأسماء.
 study: معلومات دراسية مفيدة انذكرت بالسوالف: شنو كال الدكتور، شنو داخل بالكوز أو الامتحان، مصادر وملازم، وصعوبات الطلاب بالمواد. سطر لكل معلومة، واحتفظ بالقديم الي بعده مفيد واحذف الي فات وقته. بدون أسماء طلاب ولا درجات. بحد 2500 حرف.
 owner: شخصية حسين من رسائله (المعلمة «حسين»): شلون يحچي وعباراته ولزماته وطول رده وتحيته ومزحه، وشلون يتصرف ويقرر، وشلون يرد على السؤال والاعتراض والزعلان والي يتحارش، وشنو يهمه وشنو ما يقبله، وشلون يقنع. وبآخرها «أمثلة من رده»: لحد 15 رد حقيقي قصير من رسائله مثل ما كتبها ويا الموقف. بحد 5000 حرف. إذا ماكو رسائل لحسين رجّع القديم.
 group: تحليل الكروب: شنو يشغلهم، شلون تمشي السوالف، شنو ينجح وياهم وشنو يضوجهم، وشلون حسين يديرهم. بحد 2000 حرف.
@@ -694,6 +695,8 @@ async function learn(min = 15) {
   const mine = rows.filter((r: any) => boss.includes(Number(r.user_id))).length, fresh = clean(j.owner, 5000), keep = mine < 10 || fresh.length < (was.get(-1)?.notes || "").length * 0.8;
   const up = [{ user_id: -1, notes: keep || was.get(-1)?.notes ? "" : fresh }, { user_id: 0, notes: clean(j.group, 2000) }, { user_id: -3, notes: clean(j.study, 2500) }, ...ids.map((id) => ({ user_id: id, notes: was.get(id)?.off ? "" : clean(j.people?.[tag(id)], 800) }))].filter((x) => x.notes).map((x) => ({ ...x, updated_at: at }));
   if (up.length) { const { error } = await db.from("bot_memory").upsert(up, { onConflict: "user_id" }); if (error) return { error: error.message }; }
+  const nicks = ids.map((id) => ({ tg_id: id, nick: clean(j.nicks?.[tag(id)], 30) })).filter((x) => x.nick.length >= 3 && !was.get(x.tg_id)?.off && !INSULT.test(x.nick) && !/^(?:خويه|حبيبي|يمعود|اخوي|دكتور|استاذ|ست|عيني|ورد[ةه])$/.test(x.nick));
+  if (nicks.length) await db.from("bot_nicks").upsert(nicks, { onConflict: "tg_id,nick", ignoreDuplicates: true });
   await db.from("group_msgs").delete().eq("done", true).lt("created_at", new Date(Date.now() - 7 * 86400e3).toISOString());
   return { read: rows.length, saved: up.length };
 }
@@ -850,11 +853,11 @@ async function onLearn(m: any, t: string) {
 const STUDY_Q = /محاضر|ماد[ةه]|امتحان|كوز|واجب|دكتور|ست |ملزم|مختبر|عملي|نظري|قاع[ةه]|تقرير|سمنر|مشروع|برمج|رياضيات|معماري|ذكاء|تطبيق|بوصل|جدول/;
 async function keepExample(m: any, a: string) {
   const r = m.reply_to_message, q = scrub(String(r?.text || r?.caption || ""));
-  if (!r?.from || r.from.is_bot || r.from.id === m.from.id || q.length < 6 || a.length < 4 || PRIVATE_RE.test(q) || INSULT.test(q + " " + a)) return;
+  if (!r?.from || r.from.is_bot || r.from.id === m.from.id || q.length < 4 || a.length < 2 || PRIVATE_RE.test(q) || INSULT.test(q + " " + a)) return;
   const by_owner = (await ownerIds()).includes(Number(m.from.id));
-  if (!by_owner && !STUDY_Q.test(q)) return;
+  const train_only = !by_owner && !STUDY_Q.test(q);
   const { data: them } = await db.from("bot_memory").select("off").eq("user_id", r.from.id).maybeSingle(); if (them?.off) return;
-  const { error } = await db.from("bot_examples").insert({ q_uid: r.from.id, a_uid: m.from.id, q, a, by_owner });
+  const { error } = await db.from("bot_examples").insert({ q_uid: r.from.id, a_uid: m.from.id, q, a, by_owner, train_only });
   if (error) console.error("edu example", error.message);
 }
 const INSULT = /كس ?ام|كسمك|عير|گحب|قحب|منيوج|انيج|خرا|زباله|كلب|مطي|حيوان|ابن ال/;
@@ -863,7 +866,7 @@ const STOP = new Set("شنو شلون شكد وين منو ليش هاي هذا 
 let EX: { at: number; rows: any[] } = { at: 0, rows: [] };
 async function examples(q: string) {
   if (Date.now() - EX.at > 3e5) {
-    const get = (o: boolean) => db.from("bot_examples").select("q, a, by_owner").eq("by_owner", o).order("id", { ascending: false }).limit(1000);
+    const get = (o: boolean) => db.from("bot_examples").select("q, a, by_owner").eq("by_owner", o).eq("train_only", false).order("id", { ascending: false }).limit(1000);
     const [x, y] = await Promise.all([get(true), get(false)]);
     EX = { at: Date.now(), rows: [...(x.data || []), ...(y.data || [])].map((r: any) => ({ ...r, w: words(r.q) })) };
   }

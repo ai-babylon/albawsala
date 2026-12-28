@@ -701,7 +701,7 @@ async function learn(min = 15) {
 // Gemini ما ينسأل على كل رسالة (الحد المجاني): بس إذا بان كلام حاد أو تلاحك سريع، ومرة بالدقيقة على الأكثر.
 const HOT = /(?:^| )(?:و)?(?:انجب|انلصم|ولك|اسكت|احترم|ادبك|نعال|كلب|حيوان|مطي|زمال|غبي|تافه|حقير|واطي|سافل|اكسر|اضربك|اشوفك|تخسه|طيح|لعنه|كواد|منيوج|كس|عير|طيز|فرخ|قندره|جلب)(?=$| |ك|كم|ه|ها)/;
 // القواعد (من المالك):
-// طالب يفشر على طالب: تحذير، وبعد 3 تحذيرات خلال 24 ساعة ينكتم ساعة.
+// طالب يفشر على طالب: تحذير، وبعد تحذيرين خلال 24 ساعة ينكتم 4 ساعات.
 // طعن بالعرض موجه للبوت أو للمالك: كتم مباشر. غير هيج البوت يجادل ويرد، بدون كتم.
 const SWEAR = /(?:^| )(?:و)?(?:انعل|نعال|كواد|منيوج|منيوك|انيج|كسم|كس|عير|طيز|فرخ|قندره|قحبه|كحبه|ديوث|خرا|سافل|حقير|كلب|حيوان|مطي|زمال)(?=$| |ك|كم|ه|ها|ي)/;
 // طعن بالعرض: قاعدة ثابتة، ما تنترك لحكم Gemini (جرّبناه وفوّتها)
@@ -767,15 +767,15 @@ async function onWatch(m: any, t: string) {
     count = n24 || 1;
   }
   const tell = (what: string) => Promise.all(boss.map((o) => tgApi("sendMessage", { chat_id: o, text: ("🚨 " + name + ": " + what + "\nكال: " + t.slice(0, 200) + "\n\nللفتح: رد على رسالته بالكروب واكتب: افتح الكتم").slice(0, 2000) })));
-  if (ird || count > 3) {
-    const why = ird ? "التعدي على العرض" : "الفشار بعد 3 تحذيرات";
-    const r: any = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/csync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "group_mute", secret: S.sync_secret, id: uid, hours: 1, reason: why }) }).then((x) => x.json()).catch(() => null);
-    if (r?.ok) { await db.from("bot_warns").delete().eq("user_id", uid); await tgApi("sendMessage", { chat_id: m.chat.id, text: "🔇 تم كتم " + name + " لمدة ساعة بسبب " + why }); await tell("انكتم ساعة (" + why + ")"); }
+  if (ird || count > 2) {
+    const why = ird ? "التعدي على العرض" : "الفشار بعد تحذيرين";
+    const r: any = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/csync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "group_mute", secret: S.sync_secret, id: uid, hours: ird ? 1 : 4, reason: why }) }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) { await db.from("bot_warns").delete().eq("user_id", uid); await tgApi("sendMessage", { chat_id: m.chat.id, text: "🔇 تم كتم " + name + " لمدة " + (ird ? "ساعة" : "4 ساعات") + " بسبب " + why }); await tell("انكتم " + (ird ? "ساعة" : "4 ساعات") + " (" + why + ")"); }
     else await tell("المفروض ينكتم (" + why + ") بس ما كدرت أكتمه");
     return;
   }
-  await reply("⚠️ تحذير " + count + " من 3 لـ " + name + "\nخلي الكلام محترم، بعد التحذير الثالث يصير كتم");
-  await tell("تحذير " + count + " من 3 (فشار)");
+  await reply("⚠️ تحذير " + count + " من 2 لـ " + name + "\nخلي الكلام محترم، بعد التحذير الثاني يصير كتم 4 ساعات");
+  await tell("تحذير " + count + " من 2 (فشار)");
 }
 async function onLearn(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin || m.forward_date) return;

@@ -1168,6 +1168,12 @@ async function onTomBtn(cq: any, act: string, id: string) {
   if (!told) await db.from("bot_drafts").update({ body: { ...b, tom: { ...next, state: "open", n: v.n + 2 } } }).eq("id", id);
   return done("انسجل، شكراً");
 }
+// «بوت احذف 20 رسالة»: يمسح آخر هالعدد (لحد 100) ويا رسالة الأمر
+function delCount(t: string) {
+  const x = nrm(t).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  const m = /^(?:احذف|امسح|حذف|مسح) (?:لي )?(?:اخر )?(?:(?:ال)?(?:رسايل|رسائل|رساءل) )?(\d{1,4})(?: (?:من )?(?:ال)?(?:رساله|رسايل|رسائل|رساءل|مسج|مسجات))?$/.exec(x);
+  return m ? Math.min(100, Number(m[1])) : 0;
+}
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID, called = toBot || CALLED.test(nrm(t)); if (!cmd && !called) return;
@@ -1182,7 +1188,15 @@ async function onChat(m: any, t: string) {
   if (!m.forward_origin && !m.forward_date) { // أوامر المالك تشتغل حتى لو المحادثة متوقفة
     const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle();
     if (a?.role === "owner") {
-      const bare = bareOf(t);
+      const bare = bareOf(t), n = delCount(bare);
+      if (n) {
+        const ids = Array.from({ length: n + 1 }, (_, i) => m.message_id - i).filter((i) => i > 0);
+        for (let i = 0; i < ids.length; i += 100) {
+          const d: any = await tgApi("deleteMessages", { chat_id: m.chat.id, message_ids: ids.slice(i, i + 100) });
+          if (!d?.ok) { await tgApi("sendMessage", { chat_id: m.from.id, text: "ما كدرت أمسح: " + String(d?.description || "خطأ").slice(0, 150) }); break; }
+        }
+        return;
+      }
       if (await onTeach(m, bare)) return;
       if (parseAdd(bare) ? await onAdd(m, bare) : await onOrder(m, bare)) return;
     }

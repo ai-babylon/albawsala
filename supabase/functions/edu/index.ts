@@ -1675,9 +1675,17 @@ function dkhAsk(t: string): "game" | "join" | "new" | null {
 async function onDakhil(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const ask = dkhAsk(t), inGame = m.reply_to_message?.from?.id === BOT_ID && /^(?:🕵️|🎬|🗳️|🎯)/.test(String(m.reply_to_message?.text || ""));
-  if (!ask && !inGame) return false;
+  const done = /^(?:يلا+ )?(?:اني )?كملت(?: السوال| سوالي)?$/.test(nrm(t));
+  if (!ask && !inGame && !done) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
+  if (done) {
+    const { data: cur } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).eq("body->>phase", "talk").order("created_at", { ascending: false }).limit(1);
+    if (!cur?.length) return false;
+    const g = cur[0].body as Dkh, was = g.n;
+    if (dkhStep(g, "nx", m.from.id, "", 0, false).changed) { g.n = was + 1; const { data: ok } = await db.from("bot_drafts").update({ body: g }).eq("id", cur[0].id).eq("body->>n", String(was)).select("id"); if (ok?.length) { const v = dkhView(g, cur[0].id); await tgApi("sendMessage", { chat_id: m.chat.id, text: v.text, ...(v.entities ? { entities: v.entities } : {}), reply_markup: { inline_keyboard: v.kb } }); } }
+    return true;
+  }
   if (!ask) return true; // سوالف اللاعبين رداً على رسالة اللعبة: الذكاء ما يتدخل
   const { data: open } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).neq("body->>phase", "done").order("created_at", { ascending: false }).limit(1);
   if (ask === "new") {

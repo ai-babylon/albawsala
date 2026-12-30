@@ -1224,6 +1224,41 @@ async function tomPublish(b: any, by: string) {
 }
 const tomCard = (b: any) => "🗒️ " + KIND_AR[b.kind] + ": " + b.title + "\n\n" + b.abody;
 const tomKb = (id: string, v: any) => ({ inline_keyboard: [[{ text: "✅ أأكد (" + v.yes.length + " من 2)", callback_data: "tom:y:" + id }, { text: "❌ مو صح (" + v.no.length + ")", callback_data: "tom:n:" + id }]] });
+// ===== مشرف التطبيق يحچي عن واجب أو امتحان بالكروب: البوت يلگفه، يسأل عن الناقص بس، ويرفعه =====
+const TASK_WORD = /واجب|كوز|امتحان|تقرير|تسليم|مشروع|سمنر|سيمنار|سمينار|بريزنتيشن/;
+const TASK_WHEN = /باجر|باچر|بكره|غدا|الاحد|الاثنين|الثلاثا|الاربعا|الخميس|السبت|\d+\/\d+|الاسبوع الجاي|الساعه/;
+const TASK_SAY = /عدنا|عدكم|اكو|انطانا|انطاكم|طلب|كال الدكتور|گال الدكتور|الدكتور|الدكتوره|تسليم|لا تنسون|تبليغ/;
+const TASK_NOT = /[؟?]|لو لا|^(?:شنو|شوكت|وين|هل|منو|ليش|شلون)(?: |$)|ماكو|ما عدنا|انلغ|الغا|تاجل|اتاجل|البارحه|امس|هههه|😂|صعب|خرب|طحت/;
+async function onTask(m: any, t: string, dry = false): Promise<any> {
+  if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin || m.forward_date) return false;
+  const n = nrm(t), to = m.reply_to_message;
+  let pend: any = null; // رده على سؤال البوت عن الناقص
+  if (to && to.from?.id === BOT_ID && String(to.text || "").startsWith("📝 ناقصني")) pend = (await db.from("bot_drafts").select("id, body").eq("id", "task" + to.message_id).maybeSingle()).data;
+  if (!pend && (t.length > 600 || CALLED.test(n) || TASK_NOT.test(n) || !TASK_WORD.test(n) || !(TASK_WHEN.test(n) || TASK_SAY.test(n)))) return false;
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  if (pg !== String(m.chat.id)) return false;
+  const who = dry ? { admin: true, grp: "A", name: "مشرف" } : await tomWho(m.from.id); if (!who.admin) return false;
+  const all = pend ? pend.body.task + "\n" + t : t, lab = /عملي|لاب|مختبر|معمل/.test(nrm(all));
+  const d = await draftAdd("ضيف " + all + (lab && who.grp && !/(?:كروب|مجموعه) ?[ab]|\b[AB]\b/i.test(all) ? " لكروب " + who.grp : ""));
+  if (d.none || d.body?.kind === "announcement") return false;
+  const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  const b: any = d.body, miss = !b ? "اليوم والساعة" : !b.subject_id ? "المادة" : "";
+  if (miss) {
+    if (/غير مذكور|الموعد مضى|بعيد جدا/.test(nrm(d.ask || "")) && /مضى|بعيد/.test(nrm(d.ask || ""))) return false;
+    if (dry) return { ask: miss };
+    if (!pend && !(await claim("taskq_at", 10 * 60))) return false; // ما يزعج: سؤال واحد بكل 10 دقايق
+    const q: any = await say("📝 ناقصني " + miss + " حتى أرفعه بالمواعيد. رد على هاي الرسالة، مثل: رياضيات يوم الأحد الساعة 8:30");
+    if (q?.ok) await db.from("bot_drafts").upsert({ id: "task" + q.result.message_id, tg_id: m.from.id, body: { task: all.slice(0, 1200) } }, { onConflict: "id" });
+    return true;
+  }
+  if (await tomDup(b)) { if (pend) await say("هذا موجود أصلاً بالمواعيد 👍"); return !!pend; }
+  if (dry) return { add: tomCard(b) };
+  if (pend) await db.from("bot_drafts").delete().eq("id", pend.id);
+  const e = await tomPublish(b, who.name || "مشرف");
+  await say(e ? "ما انضاف: " + e : "✅ رفعته بالمواعيد وينزل الإعلان خلال دقيقة\n\n" + tomCard(b));
+  if (!e) for (const o of await ownerIds()) if (o !== Number(m.from.id)) await tgApi("sendMessage", { chat_id: o, text: "رفعت موعد من كلام " + (who.name || "مشرف") + " بالكروب:\n\n" + tomCard(b) + "\n\nإذا غلط الغيه من التطبيق." });
+  return true;
+}
 async function onTomReply(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   if (/^(?:يا بوت |بوت )?(?:اسال|اسئل) عن باجر$/.test(nrm(t))) { if ((await ownerIds()).includes(Number(m.from.id))) await askTomorrow(true); return true; }
@@ -1399,7 +1434,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -1501,6 +1536,7 @@ Deno.serve(async (req) => {
     if (body.action === "setwh") { const r: any = await tgApi("setWebhook", { url: Deno.env.get("SUPABASE_URL") + "/functions/v1/edu", secret_token: s.value, allowed_updates: ["callback_query", "message", "edited_message"], drop_pending_updates: false }); return json({ ok: !!r?.ok, description: r?.description }); }
     if (body.action === "report") return json(await report());
     if (body.action === "chat_test" && body.sim) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value, m = { chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, t = String(body.sim); return json({ react: await onReact(m, t, true), nudge: (await onNudge(m, t, true)) || null }); }
+    if (body.action === "chat_test" && body.task) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ task: await onTask({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.task), true) }); }
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
     if (body.action === "chat_test" && body.tom) return json(await draftAdd("ضيف " + String(body.tom))); // فحص فهم الرد بدون نشر

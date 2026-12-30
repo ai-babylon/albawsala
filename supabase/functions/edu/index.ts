@@ -1303,6 +1303,7 @@ async function onRem(m: any, t: string, dry = false): Promise<any> {
     out = await say((data || []).length ? "🗓️ المواعيد الجاية:\n\n" + data!.map((e: any) => { const d = day(Date.parse(e.exam_at)) - day(Date.now()); return "• " + e.title + (e.groups?.length === 1 ? " (" + e.groups[0] + ")" : "") + "\n  " + bagh(e.exam_at) + " — " + (d === 0 ? "اليوم" : d === 1 ? "باجر" : "باقي " + d + " أيام"); }).join("\n") : "ماكو مواعيد مسجلة حالياً 🌷");
   } else {
     const at = pomo ? Date.now() + 25 * 60e3 : remAt(n);
+    if (!at && !/^(?:(?:يا )?(?:بوت|بوصله) )/.test(n)) return false;
     if (!at || at - Date.now() > 23 * 3600e3) out = await say("اكتبها هيج: ذكرني بعد 20 دقيقة أسلم الواجب، أو: ذكرني باجر الساعة 8 أجيب الملزمة (أكثر شي ليوم واحد)");
     else {
       const what = pomo ? "خلصت 25 دقيقة دراسة، خذ استراحة 5 دقايق ☕" : t.replace(/^.*?ذكرني\s*/, "").slice(0, 300);
@@ -1337,6 +1338,7 @@ async function onQuiz(m: any, t: string, dry = false): Promise<any> {
   const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const words = String(c[1] || "").split(" ").map((w) => w.replace(/^(?:بال|ال|ب)/, "")).filter((w) => w.length >= 3 && !["ماده", "محاضره", "سوال", "قصير", "سريع"].includes(w));
   const all = (await lectures()).filter((l) => l.sum), pick = words.length ? all.filter((l) => words.some((w) => nrm(l.subject + " " + l.title).includes(w))) : all;
+  if (!pick.length && words.length > 2) return false;
   if (!pick.length) { if (dry) return { none: words }; await db.from("settings").update({ value: "2000-01-01T00:00:00.000Z" }).eq("key", "quiz_at"); await say("ما لكيت محاضرة ملخصة بهالاسم، جرب: اختبرنا برمجة"); return true; }
   const l = pick[Math.floor(Math.random() * pick.length)];
   const { data: st } = await db.from("study").select("summary, points, terms").eq("post_id", l.id).eq("status", "ok").maybeSingle();

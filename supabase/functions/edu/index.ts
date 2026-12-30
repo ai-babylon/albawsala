@@ -819,12 +819,12 @@ async function onPoke(m: any, t: string, boss: number[]) {
   const act = pokeAct((data || []).filter((r: any) => isPoke(String(r.text), Number(r.reply_uid) === BOT_ID)).length);
   if (!act) return false;
   const name = String(m.from.first_name || "صاحبي").slice(0, 20), say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
-  if (act === "warn") { await say("⚠️ " + name + "، كافي استفزاز. إذا تعيدها ينزل عليك كتم ٥ دقايق."); await mirror(m, t, "⚠️ تنبيه استفزاز"); return true; }
-  const r: any = await tgApi("restrictChatMember", { chat_id: m.chat.id, user_id: uid, permissions: { can_send_messages: false }, until_date: Math.floor(Date.now() / 1000) + 300 });
+  if (act === "warn") { await say("⚠️ " + name + "، كافي استفزاز. إذا تعيدها ينزل عليك كتم دقيقة."); await mirror(m, t, "⚠️ تنبيه استفزاز"); return true; }
+  const r: any = await tgApi("restrictChatMember", { chat_id: m.chat.id, user_id: uid, permissions: { can_send_messages: false }, until_date: Math.floor(Date.now() / 1000) + 60 });
   if (!r?.ok) { console.error("edu poke", r?.description); return false; }
   await db.from("mod_msgs").delete().eq("user_id", uid); // حتى ما ينكتم مرة ثانية على نفس الرسائل
-  await say("🔇 " + name + " انكتم ٥ دقايق بس، بسبب الاستفزاز المتكرر. بعدها ينفتح لحاله 🙂");
-  await logEv("mute", name + " - استفزاز البوت (٥ دقايق)"); await mirror(m, t, "🔇 كتم ٥ دقايق (استفزاز)");
+  await say("🔇 " + name + " انكتم دقيقة وحدة بس، بسبب الاستفزاز المتكرر. بعدها ينفتح لحاله 🙂");
+  await logEv("mute", name + " - استفزاز البوت (دقيقة)"); await mirror(m, t, "🔇 كتم دقيقة (استفزاز)");
   return true;
 }
 async function onWatch(m: any, t: string) {

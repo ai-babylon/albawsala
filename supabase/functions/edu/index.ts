@@ -1618,13 +1618,16 @@ type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase:
 const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const DKQ = ["وين تلگاه عادةً؟", "شوكت آخر مرة شفته؟", "تحبه لو لا؟ وليش؟", "كبير لو زغير؟", "تحتاجه كل يوم؟", "شنو أول شي يجي ببالك من تسمع بيه؟", "إله صوت أو ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك لو يأذيك؟", "بيا وقت يكون أكثر شي؟", "شنو لونه عادةً؟", "تخاف منه لو عادي؟"];
-function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string } {
+function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string; entities?: any[] } {
   const names = g.p.map((x) => "• " + x.name).join("\n"), b = (text: string, act: string) => ({ text, callback_data: "bra:" + act + ":" + id });
   if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
   if (g.phase === "talk") {
-    const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n(الدخيل يدري إنه دخيل، بس ما يعرف الكلمة)\n\n";
+    const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n«شوف دوري» تگلك إذا انت الدخيل لو لا\n\n";
     if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
-    return { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n" + g.p[q].name + " يسأل " + g.p[(q + 1) % L].name + " 👈\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nالسؤال هنا بالكروب وبدون اسم الكلمة. من يخلص السؤال وجوابه اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("👁️ شوف دوري", "me")]] };
+    const A = g.p[q], B = g.p[(q + 1) % L], line = A.name + " يسأل " + B.name;
+    const view = { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n" + g.p[q].name + " يسأل " + g.p[(q + 1) % L].name + " 👈\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nالسؤال هنا بالكروب وبدون اسم الكلمة. من يخلص السؤال وجوابه اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("👁️ شوف دوري", "me")]] };
+    const at = view.text.indexOf(line), tag = (off: number, x: { id: number; name: string }) => ({ type: "text_mention", offset: off, length: x.name.length, user: { id: x.id } });
+    return { ...view, entities: [tag(at, A), tag(at + line.length - B.name.length, B)] };
   }
   if (g.phase === "vote") return { text: "🗳️ منو الدخيل؟ كل لاعب يصوت مرة (" + Object.keys(g.votes || {}).length + " من " + g.p.length + ")", kb: [...g.p.map((x, i) => [{ text: x.name, callback_data: "bra:v:" + id + ":" + i }]), [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")]] };
   if (g.phase === "guess") return { text: (g.caught ? "🎯 انكشف! الدخيل هو " : "🙈 ما انكشف! الدخيل چان ") + g.p[g.out!].name + "\n\n" + g.p[g.out!].name + "، اختار الكلمة الي تظنها:", kb: g.opts!.map((w, i) => [{ text: w, callback_data: "bra:g:" + id + ":" + i }]) };
@@ -1643,7 +1646,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (act === "go") { if (g.phase === "join") shuffle(g.p); if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; if (g.p.length < 3) return { toast: "لازم ٣ لاعبين على الأقل" };
     const cats = Object.keys(DKH); g.cat = cats[rndN(cats.length)]; g.word = DKH[g.cat][rndN(DKH[g.cat].length)]; g.out = rndN(g.p.length); g.phase = "talk"; g.votes = {}; g.q = 0; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
-  if (act === "me") return { toast: g.phase === "join" ? "لسه ما بدت" : me === g.out ? "🤫 انت الدخيل! الصنف: " + g.cat + ". اسأل وجاوب كأنك تعرف." : "السالفة: " + g.word + " (" + g.cat + "). لا تفضحها!" };
+  if (act === "me") return { toast: g.phase === "join" ? "لسه ما بدت" : me === g.out ? "🤫 انت الدخيل!\nما تعرف الكلمة، بس نوعها: " + g.cat + ".\nاسأل وجاوب كأنك تعرفها." : "✅ انت مو الدخيل.\nالكلمة: " + g.word + " (" + g.cat + ").\nلا تگول اسمها!" };
   if (act === "nx") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
     if (!lead && q < L && me !== q && me !== (q + 1) % L) return { toast: "يضغطها السائل أو الي ينسأل" };
     g.q = q >= L ? 0 : q + 1; return { changed: true }; }
@@ -1674,7 +1677,7 @@ async function onDakhil(m: any, t: string) {
   } else if (open?.length) {
     const g = open[0].body as Dkh, was = g.n;
     if (g.phase === "join" && dkhStep(g, "j", m.from.id, String(m.from.first_name || ""), 0, false).changed) { g.n = was + 1; await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was)); }
-    if (await claim("game_at", 15)) { const v = dkhView(g, open[0].id); await tgApi("sendMessage", { chat_id: m.chat.id, text: v.text, reply_markup: { inline_keyboard: v.kb } }); }
+    if (await claim("game_at", 15)) { const v = dkhView(g, open[0].id); await tgApi("sendMessage", { chat_id: m.chat.id, text: v.text, ...(v.entities ? { entities: v.entities } : {}), reply_markup: { inline_keyboard: v.kb } }); }
     return true;
   }
   if (ask === "join") return false;
@@ -1696,7 +1699,7 @@ async function onDakhilBtn(cq: any, act: string, id: string, i: number) {
     if (!(await db.from("bot_drafts").update({ body: g }).eq("id", id).eq("body->>n", String(was)).select("id")).data?.length) continue;
     await answer(out.toast);
     const v = out.end ? { text: out.end, kb: [] as any[][] } : dkhView(g, id), msg = cq.message;
-    if (msg) { await tgApi("editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } }); const d: any = await tgApi("sendMessage", { chat_id: msg.chat.id, text: v.text, reply_markup: { inline_keyboard: v.kb } }); if (!d?.ok) console.error("edu dkh", d?.description); }
+    if (msg) { await tgApi("editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } }); const d: any = await tgApi("sendMessage", { chat_id: msg.chat.id, text: v.text, ...((v as any).entities ? { entities: (v as any).entities } : {}), reply_markup: { inline_keyboard: v.kb } }); if (!d?.ok) console.error("edu dkh", d?.description); }
     return;
   }
   return answer("زحمة، اضغط مرة ثانية");

@@ -1686,6 +1686,11 @@ function dkhRank(games: Dkh[]): string {
   const top = [...pts.values()].sort((a, b) => b.n - a.n).slice(0, 10);
   return top.length ? "🏆 ترتيب لعبة «الدخيل»\n\n" + top.map((x, i) => (["🥇", "🥈", "🥉"][i] || i + 1 + ".") + " " + x.name + ": " + x.n).join("\n") + "\n\nالدخيل الي يفوز ياخذ نقطتين، وإذا انكشف كل واحد من الباقين نقطة." : "بعد ماكو نقاط. العبوا «الدخيل» للنهاية وارجعوا اسألوا.";
 }
+function gamesHelp(t: string): string | null {
+  const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").trim();
+  return /^(?:ال)?العاب$|^شنو (?:ال)?العاب(?: (?:العدك|الي عندك|عندك))?$|^(?:شرح|قوانين) (?:ال)?(?:العاب|لعبه|دخيل|مافيا)$|^(?:شلون|كيف) (?:نلعب|العب|تنلعب)(?: (?:ال)?(?:دخيل|مافيا|لعبه))?$/.test(n)
+    ? "🎮 الألعاب\n\n🕵️ الدخيل (اكتب: الدخيل) — ٣ أو أكثر\nالكل يعرف الكلمة إلا واحد. اسألوا أسئلة جوابها نعم أو لا، وبعدين صوتوا منو الدخيل. الدخيل يحاول يعرف الكلمة.\n\n🎭 المافيا (اكتب: مافيا) — ٤ أو أكثر\nبالليل المافيا تختار ضحية، وبالنهار تصوتون منو المافيا.\n\nدورك السري: زر «شوف دوري».\nالنقاط: ترتيب اللعبة\nالإلغاء: زر «إلغاء اللعبة بالتصويت»" : null;
+}
 function dkhAsk(t: string): "game" | "join" | "new" | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/ يا (?:بوت|بوصله)$/, "").trim();
   if (n.length > 60) return null;
@@ -1698,9 +1703,11 @@ async function onDakhil(m: any, t: string) {
   const ask = dkhAsk(t), inGame = m.reply_to_message?.from?.id === BOT_ID && /^(?:🕵️|🎬|🗳️|🎯|🎭|🌙|🌞)/.test(String(m.reply_to_message?.text || ""));
   const done = /^(?:يلا+ )?(?:اني )?كملت(?: السوال| سوالي)?$/.test(nrm(t));
   const rank = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:ترتيب|نقاط) (?:ال)?(?:لعبه|دخيل)$/.test(nrm(t));
-  if (!ask && !inGame && !done && !rank) return false;
+  const help = gamesHelp(t);
+  if (!ask && !inGame && !done && !rank && !help) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
+  if (help) { if (await claim("help_at", 30)) await tgApi("sendMessage", { chat_id: m.chat.id, text: help }); return true; }
   if (rank) { const { data: all } = await db.from("bot_drafts").select("body").like("id", "bra%").not("body->>won", "is", null).order("created_at", { ascending: false }).limit(500); await tgApi("sendMessage", { chat_id: m.chat.id, text: dkhRank((all || []).map((r: any) => r.body as Dkh)) }); return true; }
   if (done) {
     const { data: cur } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).eq("body->>phase", "talk").order("created_at", { ascending: false }).limit(1);
@@ -1763,6 +1770,7 @@ function dkhSim() {
   const kick = (uid: number) => { const o = dkhStep(h, "k", uid, "x", -1, false); log.push({ act: "k", uid, toast: o.toast, left: h.p.map((x) => x.id), out: h.p[h.out!]?.id, q: h.q, phase: h.phase, end: o.end }); };
   kick(3); kick(1); kick(1);
   log.push({ rank: dkhRank([g]) });
+  log.push({ help: ["الالعاب", "شلون نلعب مافيا", "يا بوصلة شنو الألعاب؟", "العاب الفديو مضيعة وقت"].map((x) => [x, !!gamesHelp(x)]) });
   const c: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 1, votes: {}, q: 0, n: 0 };
   const r: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 3, votes: {}, q: 0, n: 0 };
   for (const [act, u] of [["k", 1], ["j", 2], ["j", 2]] as [string, number][]) { const o = dkhStep(r, act, u, "لاعب" + u, -1, false); log.push({ act, uid: u, toast: o.toast, players: r.p.map((x) => x.id), out: r.p[r.out!]?.id, note: r.left }); }

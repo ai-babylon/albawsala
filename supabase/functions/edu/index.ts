@@ -1396,13 +1396,25 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   const cv = new RegExp("^حول ([0-9a-f]{1,32})(?: من " + B + ")?(?: (?:الى |الي |ل)?(?:ال)?" + B + ")$", "i").exec(nrm(bare).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/(?<= )(?:الى|ل)ى? /, "الى ").replace(/سادس عشر|السادس عشري/, "ست عشري"));
   const tt = /^جدول (?:ال)?(?:حقيقة|حقيقه|صدق)\s*:?\s+([\s\S]{1,80})$/.exec(bare);
   const ex = /^احسب\s*:?\s+([0-9٠-٩+\-*\/^().×÷ ]{2,80})$/.exec(bare);
-  if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2 && !cv && !tt && !ex) return false;
+  const term = /^مصطلح(?: (?:اليوم|عشوائي))?(?: (\S{3,20}))?$/.exec(bare);
+  if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2 && !cv && !tt && !ex && !term) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
-  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• احسب (12+3)*4 — حاسبة\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• بومودورو — مؤقت دراسة 25 دقيقة\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• مصطلح / مصطلح برمجة — مصطلح ومعناه\n• احسب (12+3)*4 — حاسبة\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• بومودورو — مؤقت دراسة 25 دقيقة\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
   if (tt) { const out = truthTable(tt[1]); return done(await say(out ? "🧮 " + tt[1].trim() + "\n\n" + out : "اكتبها هيج (لحد ٤ متغيرات): جدول الحقيقة A AND (B OR NOT C)")); }
+  if (term) {
+    const w = term[1] ? nrm(term[1]).replace(/^(?:بال|ال)/, "") : "", L = (await lectures()).filter((l) => l.sum && (!w || nrm(l.subject + " " + l.title).includes(w)));
+    if (!L.length) return false;
+    const pickOne = (a: any[]) => a[crypto.getRandomValues(new Uint32Array(1))[0] % a.length];
+    for (let k = 0; k < 4; k++) {
+      const l: any = pickOne(L), { data } = await db.from("study").select("terms").eq("post_id", l.id).eq("status", "ok").maybeSingle();
+      const T = (Array.isArray(data?.terms) ? data!.terms : []).filter((x: any) => x?.en && x?.ar);
+      if (T.length) { const x = pickOne(T); return done(await say("📖 " + x.en + " = " + x.ar + "\n\n(" + l.subject + ")")); }
+    }
+    return false;
+  }
   if (ex) { const v = calc(ex[1]); return done(await say(v === null ? "ما ضبطت المسألة (أو قسمة على صفر)، مثل: احسب (12+3)*4^2" : "🧮 " + ex[1].trim() + " = " + Number(v.toPrecision(12)))); }
   if (cv) {
     const num = cv[1].toLowerCase(), from = cv[2] ? BASE[cv[2]] : 10, to = BASE[cv[3]];

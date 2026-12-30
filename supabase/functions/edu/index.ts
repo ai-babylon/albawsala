@@ -1486,6 +1486,20 @@ const WYR: [string, string][] = [
   ["كودك يشتغل من أول مرة بس ما تعرف ليش", "ما يشتغل بس فاهمه كله"],
   ["ترجع للسادس ليوم واحد", "تقفز لآخر يوم بالتخرج"],
 ];
+const TALK = [
+  "شنو أصعب مادة هالكورس وليش؟",
+  "لو ترجع لأول يوم بالقسم، شنو تنصح نفسك؟",
+  "شنو أول برنامج كتبته وفرحت بيه؟",
+  "تدرس بالليل لو الصبح؟ وشنو سرّك؟",
+  "شنو مشروع تتمنى تسويه بالذكاء الاصطناعي؟",
+  "أكثر أداة أو موقع فادك بالدراسة؟",
+  "شنو المهارة الي تريد تتعلمها بالعطلة؟",
+  "وين تشوف نفسك بعد التخرج بسنتين؟",
+  "شنو أحسن نصيحة دراسية سمعتها؟",
+  "لغة البرمجة المفضلة عندك وليش؟",
+  "شلون ترتب وقتك أيام الامتحانات؟",
+  "شي واحد تحب يتغير بالدوام؟",
+];
 async function onGame(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const n = nrm(t), bare = n.replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "");
@@ -1494,14 +1508,15 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   const pm = /^\s*(?:(?:يا )?(?:بوت|بوصلة|البوصلة)[ ،,]+)?(?:استفتاء|تصويت)\s*[:：]\s*([^؟?\n]{3,250}[؟?]?)\s*([\s\S]+)$/.exec(t);
   const opts = pm ? [...new Set(pm[2].split(/[،,\n]+/).map((x) => x.trim()).filter(Boolean))] : [];
   const vote = !!pm && opts.length >= 2 && opts.length <= 10 && opts.every((x) => x.length <= 100) && !SWEAR.test(n) && !HOT.test(n);
-  if (!menu && !dice && !rps && !riddle && !wyr && !vote) return false;
+  const talk = /^(?:سؤال|سؤال اليوم|سالفه|اعطينا سالفه|افتح سالفه)$/.test(bare);
+  if (!menu && !dice && !rps && !riddle && !wyr && !vote && !talk) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   if (!dry && !(await claim("game_at", 20))) return true; // ما يغرك الكروب
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
@@ -1513,6 +1528,7 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
     const d: any = await tgApi("sendPoll", poll); if (!d?.ok) console.error("edu vote", d?.description);
     return true;
   }
+  if (talk) return say("💬 " + TALK[rnd(TALK.length)]);
   if (wyr) {
     const q = WYR[rnd(WYR.length)], poll = { chat_id: m.chat.id, question: "🤔 لو خيروك:", options: q.map((text) => ({ text })), is_anonymous: false, reply_parameters: rp };
     if (dry) return { poll };

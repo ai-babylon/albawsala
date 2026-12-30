@@ -1346,11 +1346,13 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   const save = /^احفظ (?:باسم |ملاحظة )([^:\n]{2,30})(?::\s*([\s\S]+))?$/.exec(bare), del = /^امسح (?:ال)?ملاحظة (.{2,30})$/.exec(bare);
   const get = /^#(\S{2,30})$/.exec(bare) || /^(?:هات|دزلي) (?:ال)?ملاحظة (.{2,30})$/.exec(bare), list = /^(?:ال)?(?:ملاحظات|محفوظات)$/.test(bare);
   const rep = !!m.reply_to_message && /^(?:بلغ|بلّغ)(?: (?:حسين|المشرف|المالك))?$/.test(bare);
-  if (!save && !del && !get && !list && !rep) return false;
+  const help = /^(?:الأوامر|الاوامر|اوامر البوت)$/.test(bare) || (bare !== t.trim() && /^(?:شتكدر تسوي|شنو تكدر تسوي|شنو اوامرك|ساعدني بالاوامر)[؟?]?$/.test(nrm(bare)));
+  if (!save && !del && !get && !list && !rep && !help) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
   if (rep) {
     if (!dry) {
       if (!(await claim("report_at", 2 * 60))) return true;

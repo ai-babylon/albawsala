@@ -1468,23 +1468,43 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   return done(await say(del ? "انمسحت 👍" : "انحفظت 👍 تطلع بكتابة #" + key.replace(/ /g, "_")));
 }
 // ===== ألعاب خفيفة بدون Gemini: رميات تلي، حجرة ورقة مقص، وحزورة مصطلحات =====
+const WYR: [string, string][] = [
+  ["امتحان مفاجئ بمادة تحبها", "امتحان معلن بمادة ما تحبها"],
+  ["دوام من ٨ للعصر بدون واجبات", "بدون دوام بس واجب كل يوم"],
+  ["تنسى موبايلك يوم كامل", "تنسى غداك يوم كامل"],
+  ["محاضرة ٣ ساعات بيها ضحك", "محاضرة نص ساعة مملة كلش"],
+  ["تبرمج بدون انترنت", "انترنت بدون لابتوب"],
+  ["تنجح بمعدل ٧٠ وانت مرتاح", "معدل ٩٠ بسنة كلها سهر"],
+  ["دولمة كل يوم شهر كامل", "تنحرم من الدولمة سنة"],
+  ["تعرف أسئلة الامتحان قبل ساعة", "يتأجل الامتحان أسبوع"],
+  ["صيف بدون مكيف", "شتاء بدون صوبة"],
+  ["تشتغل بشركة برمجة براتب قليل", "شغل بعيد عن اختصاصك براتب عالي"],
+  ["كودك يشتغل من أول مرة بس ما تعرف ليش", "ما يشتغل بس فاهمه كله"],
+  ["ترجع للسادس ليوم واحد", "تقفز لآخر يوم بالتخرج"],
+];
 async function onGame(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const n = nrm(t), bare = n.replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "");
   const DICE: Record<string, string> = { "نرد": "🎲", "زار": "🎲", "سهم": "🎯", "سله": "🏀", "طوبه": "⚽", "بولنك": "🎳" };
-  const menu = /^(?:العاب|لعبه|خلي نلعب|نلعب)[؟?]?$/.test(bare), dice = DICE[bare], rps = /^(حجره|ورقه|مقص)$/.exec(bare), riddle = /^(?:حزوره|حزوره مصطلح|لغز)$/.test(bare);
-  if (!menu && !dice && !rps && !riddle) return false;
+  const menu = /^(?:العاب|لعبه|خلي نلعب|نلعب)[؟?]?$/.test(bare), dice = DICE[bare], rps = /^(حجره|ورقه|مقص)$/.exec(bare), riddle = /^(?:حزوره|حزوره مصطلح|لغز)$/.test(bare), wyr = /^(?:لو خيروك|خيرونا|خيرني)$/.test(bare);
+  if (!menu && !dice && !rps && !riddle && !wyr) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   if (!dry && !(await claim("game_at", 20))) return true; // ما يغرك الكروب
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
     return say(SHOW[me] + "\n" + (me === you ? "تعادل، عيدها 😄" : (you - me + 3) % 3 === 1 ? "فزت عليّ 👏" : "فزت عليك 😎"));
+  }
+  if (wyr) {
+    const q = WYR[rnd(WYR.length)], poll = { chat_id: m.chat.id, question: "🤔 لو خيروك:", options: q.map((text) => ({ text })), is_anonymous: false, reply_parameters: rp };
+    if (dry) return { poll };
+    const d: any = await tgApi("sendPoll", poll); if (!d?.ok) console.error("edu game", d?.description);
+    return true;
   }
   const L = (await lectures()).filter((l) => l.sum);
   for (let k = 0; k < 4 && L.length; k++) {

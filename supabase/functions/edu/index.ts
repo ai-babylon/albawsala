@@ -1624,10 +1624,10 @@ function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
   if (g.phase === "talk") {
     const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n«شوف دوري» تگلك إذا انت الدخيل لو لا\n\n";
     if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
-    const A = g.p[q], B = g.p[(q + 1) % L], line = A.name + " يسأل " + B.name;
-    const view = { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n" + g.p[q].name + " يسأل " + g.p[(q + 1) % L].name + " 👈\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nالسؤال هنا بالكروب وبدون اسم الكلمة. من يخلص السؤال وجوابه اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("👁️ شوف دوري", "me")]] };
-    const at = view.text.indexOf(line), tag = (off: number, x: { id: number; name: string }) => ({ type: "text_mention", offset: off, length: x.name.length, user: { id: x.id } });
-    return { ...view, entities: [tag(at, A), tag(at + line.length - B.name.length, B)] };
+    const A = g.p[q], B = g.p[(q + 1) % L];
+    const view = { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n🎤 يسأل: " + A.name + "\n🙋 يجاوب: " + B.name + "\n\nيا " + A.name + " انت اسأل، ويا " + B.name + " انت بس جاوب.\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nالسؤال هنا بالكروب وبدون اسم الكلمة. من يخلص السؤال وجوابه اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("👁️ شوف دوري", "me")]] };
+    const after = (k: string) => view.text.indexOf(k) + k.length, tag = (off: number, x: { id: number; name: string }) => ({ type: "text_mention", offset: off, length: x.name.length, user: { id: x.id } });
+    return { ...view, entities: [tag(after("🎤 يسأل: "), A), tag(after("🙋 يجاوب: "), B)] };
   }
   if (g.phase === "vote") return { text: "🗳️ منو الدخيل؟ كل لاعب يصوت مرة (" + Object.keys(g.votes || {}).length + " من " + g.p.length + ")", kb: [...g.p.map((x, i) => [{ text: x.name, callback_data: "bra:v:" + id + ":" + i }]), [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")]] };
   if (g.phase === "guess") return { text: (g.caught ? "🎯 انكشف! الدخيل هو " : "🙈 ما انكشف! الدخيل چان ") + g.p[g.out!].name + "\n\n" + g.p[g.out!].name + "، اختار الكلمة الي تظنها:", kb: g.opts!.map((w, i) => [{ text: w, callback_data: "bra:g:" + id + ":" + i }]) };

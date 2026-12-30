@@ -1685,7 +1685,7 @@ async function onDakhilBtn(cq: any, act: string, id: string, i: number) {
     if (!(await db.from("bot_drafts").update({ body: g }).eq("id", id).eq("body->>n", String(was)).select("id")).data?.length) continue;
     await answer(out.toast);
     const v = out.end ? { text: out.end, kb: [] as any[][] } : dkhView(g, id), msg = cq.message;
-    if (msg) await tgApi("editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, text: v.text, reply_markup: { inline_keyboard: v.kb } });
+    if (msg) { await tgApi("editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } }); const d: any = await tgApi("sendMessage", { chat_id: msg.chat.id, text: v.text, reply_markup: { inline_keyboard: v.kb } }); if (!d?.ok) console.error("edu dkh", d?.description); }
     return;
   }
   return answer("زحمة، اضغط مرة ثانية");

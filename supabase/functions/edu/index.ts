@@ -1649,7 +1649,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (act === "vo") { if (g.phase !== "talk") return {}; g.phase = "vote"; return { changed: true }; }
   if (act === "v") { if (g.phase !== "vote") return {}; if (i === me) return { toast: "ما تصوت على نفسك 😄" }; if (!(i >= 0 && i < g.p.length)) return {}; if (String(uid) in g.votes!) return { toast: "صوتت قبل" }; g.votes![String(uid)] = i;
     return Object.keys(g.votes!).length >= g.p.length ? tally() : { changed: true, toast: "انسجل صوتك" }; }
-  if (act === "end") return g.phase !== "vote" ? {} : lead ? tally() : { toast: "بس صاحب اللعبة ينهي التصويت" };
+  if (act === "end") return g.phase !== "vote" ? {} : lead || Object.keys(g.votes || {}).length >= g.p.length - 1 ? tally() : { toast: "بعد ناس ما صوتوا" };
   if (act === "g") { if (g.phase !== "guess") return {}; if (me !== g.out) return { toast: "بس الدخيل يختار" }; const ok = g.opts![i] === g.word; return finish(ok || !g.caught, (g.caught ? "انكشف الدخيل" : "ما انكشف الدخيل") + (ok ? "، وعرف الكلمة ✔️" : "، وخمن غلط: " + (g.opts![i] || ""))); }
   return {};
 }

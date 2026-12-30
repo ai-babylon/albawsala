@@ -1548,13 +1548,23 @@ const TALK = [
   "شي واحد تحب يتغير بالدوام؟",
 ];
 // ألعاب «أسرع واحد»: سؤال وأول جواب صحيح ياخذ النقطة. «فعالية» = ٥ أسئلة ورا بعض وبالنهاية الفائز
-type Race = { q: string; a: string; kind: string; round: number; total: number; score: Record<string, { name: string; n: number }>; done?: boolean; n: number };
+type Race = { q: string; a: string; kind: string; round: number; total: number; score: Record<string, { name: string; n: number }>; done?: boolean; bank?: { q: string; a: string }[]; n: number };
 const WORDS = ["حاسبة", "خوارزمية", "برمجة", "جامعة", "محاضرة", "امتحان", "مكتبة", "مختبر", "شبكة", "ذاكرة", "معالج", "كافتريا", "تخرج", "انترنت", "مشروع", "سيارة", "برتقال", "مستشفى", "طيارة", "دولمة"];
 const EMOJI: [string, string][] = [["🐟🔥", "مسكوف"], ["🌧️☀️", "قوس قزح"], ["🐝🌼", "عسل"], ["❄️⛄", "رجل الثلج"], ["📚🤫", "مكتبة"], ["✈️🧳", "مطار"], ["🦷👨‍⚕️", "طبيب اسنان"], ["⏰🔔", "منبه"], ["🎓📜", "تخرج"], ["🕷️🕸️", "عنكبوت"], ["🌙😴", "نوم"], ["🚒🔥", "اطفائية"]];
 const CAPS: [string, string][] = [["اليابان", "طوكيو"], ["فرنسا", "باريس"], ["مصر", "القاهرة"], ["تركيا", "انقرة"], ["استراليا", "كانبرا"], ["كندا", "اوتاوا"], ["روسيا", "موسكو"], ["اسبانيا", "مدريد"], ["ايطاليا", "روما"], ["الاردن", "عمان"], ["لبنان", "بيروت"], ["المانيا", "برلين"], ["الصين", "بكين"], ["البرازيل", "برازيليا"]];
 const TRUEF: [string, boolean][] = [["الحوت من الثدييات", true], ["الأخطبوط عنده ثلاث قلوب", true], ["العنكبوت من الحشرات", false], ["الجمل يخزن الماي بسنامه", false], ["البايت يساوي ٨ بت", true], ["ذاكرة RAM تنمسح من تنطفي الحاسبة", true], ["لغة بايثون متسمية على اسم الأفعى", false], ["عاصمة أستراليا سيدني", false], ["الشمس تشرق من الغرب", false], ["آثار بابل قريبة من مدينة الحلة", true]];
 const RKIND = ["مبعثرة", "حساب", "ايموجي", "عواصم"];
-const rkey = (s: string) => nrm(s).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/ة/g, "ه").replace(/[؟?!.،]+/g, "").split(/\s+/).map((w) => w.replace(/^ال(?=..)/, "")).join("");
+const rkey = (s: string) => nrm(s).toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/ة/g, "ه").replace(/[؟?!.،]+/g, "").split(/\s+/).map((w) => w.replace(/^ال(?=..)/, "")).join("");
+const termQ = (ar: string, en: string) => ({ q: "📖 شنو المصطلح الإنكليزي؟\n" + ar + "\n(يبدي بحرف " + en[0].toUpperCase() + "، " + en.length + " خانة)", a: en });
+async function termBank(n: number): Promise<{ q: string; a: string }[]> {
+  const L = shuffle((await lectures()).filter((l) => l.sum)).slice(0, 8), all = new Map<string, { q: string; a: string }>();
+  for (const l of L) {
+    const { data } = await db.from("study").select("terms").eq("post_id", l.id).eq("status", "ok").maybeSingle();
+    for (const x of (Array.isArray(data?.terms) ? data!.terms : []) as any[]) { const en = String(x?.en || "").trim(), ar = String(x?.ar || "").trim(); if (ar && /^[A-Za-z][A-Za-z -]{2,23}$/.test(en)) all.set(en.toLowerCase(), termQ(ar.slice(0, 200), en)); }
+  }
+  return shuffle([...all.values()]).slice(0, n);
+}
+function raceNext(g: Race): { q: string; a: string } { return g.bank?.length ? g.bank[(g.round - 1) % g.bank.length] : raceMake(g.kind || RKIND[rndN(RKIND.length)]); }
 function raceMake(kind: string): { q: string; a: string } {
   if (kind === "حساب") { const a = 3 + rndN(10), b = 3 + rndN(10), c = 1 + rndN(20); return { q: "🧮 شكد الناتج؟\n" + a + " × " + b + " + " + c, a: String(a * b + c) }; }
   if (kind === "ايموجي") { const e = EMOJI[rndN(EMOJI.length)]; return { q: "🧐 شنو الكلمة من الإيموجي؟\n" + e[0], a: e[1] }; }
@@ -1570,7 +1580,7 @@ function raceStep(g: Race, uid: number, name: string, text: string): string | nu
   if (g.done || (!skip && rkey(text) !== rkey(g.a))) return null;
   if (!skip) g.score[String(uid)] = { name: name.slice(0, 20), n: (g.score[String(uid)]?.n || 0) + 1 };
   const head = skip ? "⏭️ الجواب چان: " + g.a : "✅ " + name.slice(0, 20) + " جاوب صح: " + g.a;
-  if (g.round < g.total) { g.round++; Object.assign(g, raceMake(g.kind || RKIND[rndN(RKIND.length)])); return head + "\n\n" + raceText(g); }
+  if (g.round < g.total) { g.round++; Object.assign(g, raceNext(g)); return head + "\n\n" + raceText(g); }
   g.done = true;
   if (g.total === 1) return head;
   const top = Object.values(g.score).sort((a, b) => b.n - a.n);
@@ -1579,6 +1589,7 @@ function raceStep(g: Race, uid: number, name: string, text: string): string | nu
 function raceAsk(t: string): { total: number; kind: string } | "tf" | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/(.)\1{2,}/g, "$1").trim();
   if (/^(?:(?:سوي|يلا|نلعب) )?(?:فعاليه|مسابقه)$|^فعاليات$/.test(n)) return { total: 5, kind: "" };
+  if (/^(?:تحدي )?(?:ال)?مصطلحات$/.test(n)) return { total: 5, kind: "مصطلحات" };
   if (/^(?:كلمه )?مبعثره$/.test(n)) return { total: 1, kind: "مبعثرة" };
   if (/^(?:تحدي )?حساب$/.test(n)) return { total: 1, kind: "حساب" };
   if (/^(?:خمن )?(?:ال)?ايموجي$/.test(n)) return { total: 1, kind: "ايموجي" };
@@ -1609,7 +1620,12 @@ async function onRace(m: any, t: string) {
     if (!(await claim("game_at", 15))) return true;
     if (open && (open.body as Race).total > 1) { await say(raceText(open.body as Race)); return true; } // الفعالية الشغالة ما تنقطع
     if (open) await db.from("bot_drafts").update({ body: { ...open.body, done: true } }).eq("id", open.id);
-    const g = raceNew(ask.total, ask.kind);
+    let g: Race;
+    if (ask.kind === "مصطلحات") {
+      const bank = await termBank(ask.total);
+      if (!bank.length) { await say("ماكو مصطلحات جاهزة هسه، جربوا «فعالية»"); return true; }
+      g = { ...bank[0], bank, kind: ask.kind, round: 1, total: bank.length, score: {}, n: 0 };
+    } else g = raceNew(ask.total, ask.kind);
     const { error } = await db.from("bot_drafts").insert({ id: "rac" + b64u(crypto.getRandomValues(new Uint8Array(9))), tg_id: m.from.id, body: g });
     if (error) { console.error("edu race", error.message); return true; }
     await say(raceText(g)); return true;
@@ -1650,7 +1666,7 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — اكتب: الدخيل (لثلاثة وفوگ)\n• مافيا أو الذيب — أدوار سرية (لأربعة وفوگ)\n• فعالية — مسابقة ٥ أسئلة وبيها فائز\n• مبعثرة / حساب / ايموجي / عواصم — أسرع واحد يفوز\n• صح لو خطأ\n• النقاط — ترتيب الفائزين\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — اكتب: الدخيل (لثلاثة وفوگ)\n• مافيا أو الذيب — أدوار سرية (لأربعة وفوگ)\n• فعالية — مسابقة ٥ أسئلة وبيها فائز\n• مبعثرة / حساب / ايموجي / عواصم — أسرع واحد يفوز\n• صح لو خطأ\n• تحدي المصطلحات — ٥ مصطلحات من محاضراتكم\n• النقاط — ترتيب الفائزين\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
@@ -2315,7 +2331,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.ask_game) return json({ ask: (body.ask_game as string[]).map((x) => [x, dkhAsk(String(x))]) });
     if (body.action === "maf_tick") return json({ ran: await mafTick() });
     if (body.action === "chat_test" && body.safe) return json({ safe: (body.safe as string[]).map((x) => [x, hideUsers(String(x)), asksSecret(String(x))]) });
-    if (body.action === "chat_test" && body.race) return json({ race: raceSim() });
+    if (body.action === "chat_test" && body.race) return json({ race: raceSim(), terms: await termBank(5), ask: ["تحدي المصطلحات", "المصطلحات", "مصطلح"].map((x) => [x, raceAsk(x)]) });
     if (body.action === "chat_test" && body.dusk) {
       const g: Maf = { chat: 0, by: 1, w: true, p: [1, 2, 3, 4, 5].map((x) => ({ id: x, name: "لاعب" + x, role: x === 1 ? "m" : "c" })), phase: "day", day: 1, votes: {}, n: 0 };
       let out: any = {}; for (const [u, v] of [[1, 1], [2, 2], [3, 1], [4, 1], [5, 0]]) out = mafStep(g, "a", u, "", v, false);

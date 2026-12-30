@@ -1784,12 +1784,13 @@ const TH = (g: { w?: boolean }) => g.w
   ? { one: "ذيب", many: "الذياب", cmd: "الذيب", title: "🐺 لعبة «الذيب»", sleep: "القرية نامت", village: "القرية", role: { m: "🐺 ذيب", d: "🌿 الحكيمة", t: "🔮 العرّاف", h: "🏹 الصياد", c: "🧑‍🌾 من أهل القرية" } as Record<string, string>, saved: "الذياب هجمت بس الحكيمة أنقذت الضحية! 🌿" }
   : { one: "مافيا", many: "المافيا", cmd: "مافيا", title: "🎭 لعبة «المافيا»", sleep: "المدينة نامت", village: "المدينة", role: { m: "🔪 مافيا", d: "💉 طبيب", t: "🔎 محقق", h: "🏹 صياد", c: "🙂 مواطن" } as Record<string, string>, saved: "المافيا هجمت بس الطبيب أنقذ الضحية! 💉" };
 const mafAlive = (g: Maf) => g.p.filter((x) => !x.dead);
+const mafWaiting = (g: Maf) => mafAlive(g).filter((x) => (x.role === "m" && !(String(x.id) in (g.k || {}))) || (x.role === "d" && g.save === undefined) || (x.role === "t" && !g.seen) || (x.role === "h" && g.aim === undefined)).length;
 function mafView(g: Maf, id: string): { text: string; kb: any[][] } {
   const T = TH(g), b = (text: string, act: string) => ({ text, callback_data: "maf:" + act + ":" + id }), list = g.p.map((x) => (x.dead ? "💀 " + x.name + " (" + T.role[x.role!] + ")" : "• " + x.name)).join("\n");
   const cancel = [{ text: stopLabel(g.stop, g.phase === "join" ? g.p.length : mafAlive(g).length), callback_data: "maf:c:" + id }];
   if (g.phase === "join") return { text: T.title + "\n\n١. اضغط «أنضم» (لازم ٤ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» (يطلع إلك بس)\n\nبالليل: " + T.many + " تختار ضحية، " + T.role.d + " تحمي، و" + T.role.t + " يفحص." + (g.w ? "\n🏹 الصياد (من ٦ لاعبين) إذا مات ياخذ وياه الي نشّن عليه." : "") + "\nبالنهار: تتناقشون وتصوتون منو " + T.one + ".\n\nاللاعبين (" + g.p.length + "):\n" + list, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], cancel] };
   const names = g.p.map((x, i) => ({ x, i })).filter((e) => !e.x.dead).map((e) => { const c = g.phase === "day" ? Object.values(g.votes || {}).filter((v) => v === e.i).length : 0; return [{ text: e.x.name + (c ? " 🗳️ " + c : ""), callback_data: "maf:a:" + id + ":" + e.i }]; });
-  if (g.phase === "night") return { text: "🌙 الليلة " + g.day + " — " + T.sleep + "\n\n" + list + "\n\nكل واحد يضغط «شوف دوري»، وبعدين يضغط على اسم:\n" + T.role.m + ": الضحية\n" + T.role.d + ": منو يحمي (يگدر يحمي نفسه)\n" + T.role.t + ": منو يفحص" + (g.p.some((x) => x.role === "h") ? "\n" + T.role.h + ": على منو ينشّن" : "") + "\n" + T.role.c + ": ينتظر الصبح\n\nمحد يشوف شنو ضغطت.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏭️ أنهي الليل", "end")], cancel] };
+  if (g.phase === "night") return { text: "🌙 الليلة " + g.day + " — " + T.sleep + "\n\n" + list + "\n\nكل واحد يضغط «شوف دوري»، وبعدين يضغط على اسم:\n" + T.role.m + ": الضحية\n" + T.role.d + ": منو يحمي (يگدر يحمي نفسه)\n" + T.role.t + ": منو يفحص" + (g.p.some((x) => x.role === "h") ? "\n" + T.role.h + ": على منو ينشّن" : "") + "\n" + T.role.c + ": ينتظر الصبح\n\nمحد يشوف شنو ضغطت.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏭️ أنهي الليل (باقي " + mafWaiting(g) + ")", "end")], cancel] };
   return { text: "🌞 النهار " + g.day + "\n" + (g.news || "") + "\n\n" + list + "\n\nتناقشوا بالكروب، وبعدين كل عايش يضغط على اسم الي يشك إنه " + T.one + ". الأكثر أصوات يطلع.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")], cancel] };
 }
 function mafStep(g: Maf, act: string, uid: number, name: string, i: number, boss: boolean): { toast?: string; alert?: boolean; changed?: boolean; quiet?: boolean; end?: string } {
@@ -1891,7 +1892,8 @@ function mafSim(w = false) {
   if (w) { // جولة الذيب تنلعب من جديد بستة لاعبين حتى يطلع الصياد
     g.phase = "join"; g.p.forEach((x) => { x.dead = false; }); run("go", 1);
     const at = (r: string) => g.p.findIndex((x) => x.role === r), wm = at("m"), wd = at("d"), wt = at("t"), wh = at("h"), wc = at("c");
-    run("me", g.p[wh].id); run("a", g.p[wm].id, wh); run("a", g.p[wd].id, wc); run("a", g.p[wt].id, wm); run("a", g.p[wh].id, wm);
+    run("me", g.p[wh].id); const left = () => mafView(g, "maf000000000000").kb.flat().find((x: any) => x.callback_data.includes(":end:"))?.text;
+    log.push({ left: left() }); run("a", g.p[wm].id, wh); log.push({ left: left() }); run("a", g.p[wd].id, wc); run("a", g.p[wt].id, wm); run("a", g.p[wh].id, wm);
     log.push({ roles: g.p.map((x) => x.role + (x.dead ? "†" : "")), view: mafView(g, "maf000000000000").text.slice(0, 60) });
     return log;
   }

@@ -1619,8 +1619,9 @@ const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const DKQ = ["وين تلگاه عادةً؟", "شوكت آخر مرة شفته؟", "تحبه لو لا؟ وليش؟", "كبير لو زغير؟", "تحتاجه كل يوم؟", "شنو أول شي يجي ببالك من تسمع بيه؟", "إله صوت أو ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك لو يأذيك؟", "بيا وقت يكون أكثر شي؟", "شنو لونه عادةً؟", "تخاف منه لو عادي؟"];
 function stopVote(g: { stop?: number[] }, uid: number, ids: number[]) {
-  g.stop = [...new Set([...(g.stop || []), uid])].filter((x) => ids.includes(x));
-  return { count: g.stop.length, need: Math.floor(ids.length / 2) + 1 };
+  const off = !!g.stop?.includes(uid);
+  g.stop = (off ? g.stop!.filter((x) => x !== uid) : [...(g.stop || []), uid]).filter((x) => ids.includes(x));
+  return { off, count: g.stop.length, need: Math.floor(ids.length / 2) + 1 };
 }
 const stopLabel = (stop: number[] | undefined, total: number) => "✖️ إلغاء اللعبة بالتصويت" + (stop?.length ? " (" + stop.length + "/" + (Math.floor(total / 2) + 1) + ")" : "");
 function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string; entities?: any[] } {
@@ -1657,7 +1658,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
     const cats = Object.keys(DKH); g.cat = cats[rndN(cats.length)]; g.word = DKH[g.cat][rndN(DKH[g.cat].length)]; g.out = rndN(g.p.length); g.phase = "talk"; g.votes = {}; g.q = 0; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
   if (act === "c") { const r = stopVote(g, uid, g.p.map((x) => x.id));
-    if (r.count < r.need) return { changed: true, quiet: true, toast: "صوتك للإلغاء انسجل (" + r.count + " من " + r.need + ")" };
+    if (r.count < r.need) return { changed: true, quiet: true, toast: (r.off ? "سحبت صوتك (" : "صوتك للإلغاء انسجل (") + r.count + " من " + r.need + ")" + (r.off ? "" : "\nإذا بالغلط، اضغط مرة ثانية") };
     const was = g.phase; g.phase = "done"; return { changed: true, end: "✖️ انلغت اللعبة بتصويت اللاعبين" + (was === "join" ? "" : "\n\nالدخيل چان: " + g.p[g.out!].name + "\nالسالفة: " + g.word) + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; }
   if (act === "me") return { toast: g.phase === "join" ? "لسه ما بدت" : me === g.out ? "🤫 انت الدخيل!\nما تعرف الكلمة، بس نوعها: " + g.cat + ".\nاسأل وجاوب كأنك تعرفها." : "✅ انت مو الدخيل.\nالكلمة: " + g.word + " (" + g.cat + ").\nلا تگول اسمها!" };
   if (act === "k") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
@@ -1705,7 +1706,7 @@ async function onDakhil(m: any, t: string) {
     if (open?.length) { const g = open[0].body as Dkh; const boss = (await ownerIds()).includes(Number(m.from.id)), playing = g.p.some((x) => x.id === m.from.id);
       if (!playing && !boss) return false;
       if (g.phase !== "join" && !boss && m.from.id !== g.by) {
-        const was = g.n, out = dkhStep(g, "c", m.from.id, "", -1, false); g.n = was + 1;
+        const was = g.n, out: { end?: string } = g.stop?.includes(m.from.id) ? {} : dkhStep(g, "c", m.from.id, "", -1, false); g.n = was + 1;
         await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was));
         await tgApi("sendMessage", { chat_id: m.chat.id, text: out.end || "✖️ إلغاء اللعبة يحتاج تصويت " + (Math.floor(g.p.length / 2) + 1) + " لاعبين. اضغطوا الزر:", ...(out.end ? {} : { reply_markup: { inline_keyboard: [[{ text: stopLabel(g.stop, g.p.length), callback_data: "bra:c:" + open[0].id }]] } }) });
         return true;
@@ -1788,7 +1789,7 @@ function mafStep(g: Maf, act: string, uid: number, name: string, i: number, boss
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
   if (act === "c") { const r = stopVote(g, uid, (g.phase === "join" ? g.p : mafAlive(g)).map((x) => x.id));
     if (g.phase !== "join" && g.p[me].dead) return { toast: "انت طالع من اللعبة" };
-    if (r.count < r.need) return { changed: true, quiet: true, toast: "صوتك للإلغاء انسجل (" + r.count + " من " + r.need + ")" };
+    if (r.count < r.need) return { changed: true, quiet: true, toast: (r.off ? "سحبت صوتك (" : "صوتك للإلغاء انسجل (") + r.count + " من " + r.need + ")" + (r.off ? "" : "\nإذا بالغلط، اضغط مرة ثانية") };
     const was = g.phase; g.phase = "done"; return { changed: true, end: "✖️ انلغت اللعبة بتصويت اللاعبين" + (was === "join" ? "\n\nلعبة جديدة؟ اكتبوا: مافيا" : reveal()) }; }
   const P = g.p[me];
   if (act === "me") { if (g.phase === "join") return { toast: "لسه ما بدت" };

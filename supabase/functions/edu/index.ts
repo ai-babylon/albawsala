@@ -1648,7 +1648,6 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
   if (act === "me") return { toast: g.phase === "join" ? "لسه ما بدت" : me === g.out ? "🤫 انت الدخيل!\nما تعرف الكلمة، بس نوعها: " + g.cat + ".\nاسأل وجاوب كأنك تعرفها." : "✅ انت مو الدخيل.\nالكلمة: " + g.word + " (" + g.cat + ").\nلا تگول اسمها!" };
   if (act === "nx") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
-    if (!lead && q < L && me !== q && me !== (q + 1) % L) return { toast: "يضغطها السائل أو الي ينسأل" };
     g.q = q >= L ? 0 : q + 1; return { changed: true }; }
   if (act === "vo") { if (g.phase !== "talk") return {}; if ((g.q || 0) < g.p.length && !lead) return { toast: "أول كل واحد يسأل، بعدين نصوت" }; g.phase = "vote"; return { changed: true }; }
   if (act === "v") { if (g.phase !== "vote") return {}; if (i === me) return { toast: "ما تصوت على نفسك 😄" }; if (!(i >= 0 && i < g.p.length)) return {}; if (String(uid) in g.votes!) return { toast: "صوتت قبل" }; g.votes![String(uid)] = i;

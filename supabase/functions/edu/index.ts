@@ -1652,7 +1652,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
     const r = me === q ? (q + 1) % L : lead ? q : -1; // السائل يطلع المسؤول، وصاحب اللعبة يطلع السائل
     if (r < 0) return { toast: "بس " + g.p[q].name + " (الي يسأل) يطلع " + g.p[(q + 1) % L].name };
     const gone = g.p[r].name, wasOut = r === g.out;
-    if (wasOut || L <= 3) { g.phase = "done"; return { changed: true, end: "🚪 طلع " + gone + (wasOut ? "، وهو چان الدخيل!" : "، وبقوا أقل من ٣ فانتهت اللعبة") + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; }
+    if (wasOut || L <= 3) { g.phase = "done"; return { changed: true, end: "🚪 طلع " + gone + (wasOut ? "، وهو چان الدخيل! فازوا أهل السالفة 👏" : "، وبقوا أقل من ٣ فانتهت اللعبة") + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; }
     g.p.splice(r, 1); if (g.out! > r) g.out!--; if (r < q) g.q = q - 1;
     return { changed: true, toast: "طلع " + gone }; }
   if (act === "nx") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;

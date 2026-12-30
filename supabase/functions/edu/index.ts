@@ -1679,7 +1679,7 @@ async function onDakhil(m: any, t: string) {
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   if (!ask) return true; // سوالف اللاعبين رداً على رسالة اللعبة: الذكاء ما يتدخل
-  const { data: open } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString()).neq("body->>phase", "done").order("created_at", { ascending: false }).limit(1);
+  const { data: open } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).neq("body->>phase", "done").order("created_at", { ascending: false }).limit(1);
   if (ask === "new") {
     if (open?.length) { const g = open[0].body as Dkh; if (!g.p.some((x) => x.id === m.from.id) && !(await ownerIds()).includes(Number(m.from.id))) return false; await db.from("bot_drafts").update({ body: { ...g, phase: "done" } }).eq("id", open[0].id); }
   } else if (open?.length) {

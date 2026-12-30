@@ -1509,14 +1509,18 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   const opts = pm ? [...new Set(pm[2].split(/[،,\n]+/).map((x) => x.trim()).filter(Boolean))] : [];
   const vote = !!pm && opts.length >= 2 && opts.length <= 10 && opts.every((x) => x.length <= 100) && !SWEAR.test(n) && !HOT.test(n);
   const talk = /^(?:سؤال|سؤال اليوم|سالفه|اعطينا سالفه|افتح سالفه)$/.test(bare);
-  if (!menu && !dice && !rps && !riddle && !wyr && !vote && !talk) return false;
+  const tm = /^\s*(?:(?:يا )?(?:بوت|بوصلة|البوصلة)[ ،,]+)?(?:قسم|وزع|قسّم|وزّع)\s*(?:هم\s*)?(?:على\s*)?([2-9٢-٩])\s*(?:مجاميع|مجموعات|فرق|كروبات)?\s*[:：]\s*([\s\S]{3,1500})$/.exec(t);
+  const names = tm ? tm[2].split(/[،,\n]+/).map((x) => x.trim()).filter(Boolean) : [];
+  const k = tm ? Number(tm[1].replace(/[٢-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))) : 0;
+  const teams = !!tm && names.length >= k && names.length <= 60 && !SWEAR.test(n) && !HOT.test(n);
+  if (!menu && !dice && !rps && !riddle && !wyr && !vote && !talk && !teams) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   if (!dry && !(await claim("game_at", 20))) return true; // ما يغرك الكروب
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
@@ -1527,6 +1531,11 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
     if (dry) return { poll };
     const d: any = await tgApi("sendPoll", poll); if (!d?.ok) console.error("edu vote", d?.description);
     return true;
+  }
+  if (teams) {
+    for (let i = names.length - 1; i > 0; i--) { const j = rnd(i + 1); [names[i], names[j]] = [names[j], names[i]]; }
+    const g = Array.from({ length: k }, (_, i) => names.filter((_x, j) => j % k === i));
+    return say("👥 المجاميع:\n\n" + g.map((x, i) => "المجموعة " + (i + 1) + ": " + x.join("، ")).join("\n"));
   }
   if (talk) return say("💬 " + TALK[rnd(TALK.length)]);
   if (wyr) {

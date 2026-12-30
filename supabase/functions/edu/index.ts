@@ -1876,6 +1876,10 @@ async function onChat(m: any, t: string) {
     await logEv("inject", t);
     if (await claim("inject_at", 3600)) for (const o of await ownerIds()) await tgApi("sendMessage", { chat_id: o, text: "🛡 " + [m.from.first_name, m.from.last_name].filter(Boolean).join(" ") + " يحاول يغير تعليماتي: " + t.slice(0, 200) });
   }
+  if (!/^(?:يا )?(?:ال)?(?:بوصله|بوت)(?= |$)/.test(nrm(t)) && !/@IT_AI_AB_bot/i.test(t)) {
+    const { data: gm } = await db.from("bot_drafts").select("body").like("id", "bra%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).in("body->>phase", ["talk", "vote", "guess"]).order("created_at", { ascending: false }).limit(1);
+    if ((gm?.[0]?.body as Dkh | undefined)?.p.some((x) => x.id === m.from.id)) return;
+  }
   if (S.chat_off === "1" || !GEMINI_KEY) return;
   const day = new Date(Date.now() - 86400e3).toISOString(), min = Date.now() - 60e3;
   const { data: rows } = await db.from("bot_chat").select("user_id, q, a, created_at").gte("created_at", day).order("id", { ascending: false }).limit(400);

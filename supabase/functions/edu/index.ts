@@ -1862,7 +1862,7 @@ function mafView(g: Maf, id: string): { text: string; kb: any[][] } {
   const cancel = [{ text: stopLabel(g.stop, g.phase === "join" ? g.p.length : mafAlive(g).length), callback_data: "maf:c:" + id }];
   if (g.phase === "join") return { text: T.title + "\n\n١. اضغط «أنضم» (لازم ٤ أو أكثر)\n٢. أي لاعب منضم يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» (يطلع إلك بس)\n\nبالليل: " + T.many + " تختار ضحية، " + T.role.d + " تحمي، و" + T.role.t + " يفحص." + (g.w ? "\n🏹 الصياد (من ٦ لاعبين) إذا مات ياخذ وياه الي نشّن عليه." : "") + "\nبالنهار: تتناقشون وتصوتون منو " + T.one + ".\n\nاللاعبين (" + g.p.length + "):\n" + list, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], cancel] };
   const names = g.p.map((x, i) => ({ x, i })).filter((e) => !e.x.dead).map((e) => { const c = g.phase === "day" ? Object.values(g.votes || {}).filter((v) => v === e.i).length : 0; return [{ text: e.x.name + (c ? " 🗳️ " + c : ""), callback_data: "maf:a:" + id + ":" + e.i }]; });
-  if (g.phase === "night") return { text: "🌙 الليلة " + g.day + " — " + T.sleep + "\n\n" + list + "\n\nكل واحد يضغط «شوف دوري»، وبعدين يضغط على اسم:\n" + T.role.m + ": الضحية\n" + T.role.d + ": منو يحمي (يگدر يحمي نفسه)\n" + T.role.t + ": منو يفحص" + (g.p.some((x) => x.role === "h") ? "\n" + T.role.h + ": على منو ينشّن" : "") + "\n" + T.role.c + ": ينتظر الصبح\n\nمحد يشوف شنو ضغطت.\n⏱️ الليل دقيقة ونص، وبعدها يطلع الصبح لحاله.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏭️ أنهي الليل (باقي " + mafWaiting(g) + ")", "end")], cancel] };
+  if (g.phase === "night") return { text: "🌙 الليلة " + g.day + " — " + T.sleep + (g.day > 1 && g.news ? "\n⚖️ " + g.news : "") + "\n\n" + list + "\n\nكل واحد يضغط «شوف دوري»، وبعدين يضغط على اسم:\n" + T.role.m + ": الضحية\n" + T.role.d + ": منو يحمي (يگدر يحمي نفسه)\n" + T.role.t + ": منو يفحص" + (g.p.some((x) => x.role === "h") ? "\n" + T.role.h + ": على منو ينشّن" : "") + "\n" + T.role.c + ": ينتظر الصبح\n\nمحد يشوف شنو ضغطت.\n⏱️ الليل دقيقة ونص، وبعدها يطلع الصبح لحاله.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏭️ أنهي الليل (باقي " + mafWaiting(g) + ")", "end")], cancel] };
   return { text: "🌞 النهار " + g.day + "\n" + (g.news || "") + "\n\n" + list + "\n\nتناقشوا بالكروب، وبعدين كل عايش يضغط على اسم الي يشك إنه " + T.one + ". الأكثر أصوات يطلع.\n⏱️ عدكم ٣ دقايق، وبعدها تنحسب الأصوات لحالها.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")], cancel] };
 }
 function mafStep(g: Maf, act: string, uid: number, name: string, i: number, boss: boolean): { toast?: string; alert?: boolean; changed?: boolean; quiet?: boolean; end?: string } {
@@ -1876,7 +1876,11 @@ function mafStep(g: Maf, act: string, uid: number, name: string, i: number, boss
     const o = over("🌞 " + g.news); if (o) return { ...o, toast }; g.phase = "day"; g.until = Date.now() + DAY_MS; g.votes = {}; return { changed: true, toast, alert: !!toast }; };
   const dusk = () => { const t = top(Object.values(g.votes || {})); let said = "ما اتفقتوا، محد طلع.";
     if (t.length === 1) { const more = kill(t[0]); said = "صوتت " + TT.village + " وطلع " + g.p[t[0]].name + more; }
-    const o = over("⚖️ " + said); if (o) return o; g.phase = "night"; g.until = Date.now() + NIGHT_MS; g.day++; g.aim = undefined; g.k = {}; g.save = undefined; g.seen = false; g.votes = {}; g.news = said; return { changed: true, toast: said.slice(0, 190) }; };
+    const by: Record<string, string[]> = {};
+    for (const [u, v] of Object.entries(g.votes || {})) { const who = g.p.find((x) => String(x.id) === u); if (who) (by[String(v)] ||= []).push(who.name); }
+    const board = Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([v, w]) => "• " + g.p[Number(v)].name + " (" + w.length + ") ← " + w.join("، ")).join("\n");
+    const full = said + (board ? "\n\n🗳️ منو صوت على منو:\n" + board : "");
+    const o = over("⚖️ " + full); if (o) return o; g.phase = "night"; g.until = Date.now() + NIGHT_MS; g.day++; g.aim = undefined; g.k = {}; g.save = undefined; g.seen = false; g.votes = {}; g.news = full; return { changed: true, toast: said.slice(0, 190) }; };
   const nightDone = () => { const a = mafAlive(g); return a.filter((x) => x.role === "m").every((x) => String(x.id) in g.k!) && (!a.some((x) => x.role === "d") || g.save !== undefined) && (!a.some((x) => x.role === "t") || !!g.seen) && (!a.some((x) => x.role === "h") || g.aim !== undefined); };
   if (g.phase === "done") return { toast: "خلصت هاي اللعبة" };
   if (act === "tick") return (g.phase === "night" || g.phase === "day") && g.until !== undefined && Date.now() >= g.until ? (g.phase === "night" ? dawn() : dusk()) : {};
@@ -2300,6 +2304,11 @@ Deno.serve(async (req) => {
     if (body.action === "maf_tick") return json({ ran: await mafTick() });
     if (body.action === "chat_test" && body.safe) return json({ safe: (body.safe as string[]).map((x) => [x, hideUsers(String(x)), asksSecret(String(x))]) });
     if (body.action === "chat_test" && body.race) return json({ race: raceSim() });
+    if (body.action === "chat_test" && body.dusk) {
+      const g: Maf = { chat: 0, by: 1, w: true, p: [1, 2, 3, 4, 5].map((x) => ({ id: x, name: "لاعب" + x, role: x === 1 ? "m" : "c" })), phase: "day", day: 1, votes: {}, n: 0 };
+      let out: any = {}; for (const [u, v] of [[1, 2], [2, 3], [3, 2], [4, 2], [5, 1]]) out = mafStep(g, "a", u, "", v, false);
+      return json({ dusk: mafView(g, "x").text, toast: out.toast });
+    }
     if (body.action === "chat_test" && body.wolf) return json({ wolf: mafSim(true), ask: ["الذيب", "نلعب ذيب احسن", "ذيب يلا", "بوت الذيب", "الذيب ليش ميرد", "من يسمع بالذيب", "عفية ذيب"].map((x) => [x, wolfAsk(x)]) });
     if (body.action === "chat_test" && body.mafia) return json({ mafia: mafSim(), ask: ["مافيا", "خلي يلعبنا مافيا", "المافيا", "هاي مافيا والله"].map((x) => [x, mafAsk(x)]) });
     if (body.action === "chat_test" && body.dakhil) return json({ dakhil: dkhSim() });

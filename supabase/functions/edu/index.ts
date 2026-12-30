@@ -1231,6 +1231,23 @@ function delCount(t: string) {
   const m = /^(?:احذف|امسح|حذف|مسح) (?:لي )?(?:اخر )?(?:(?:ال)?(?:رسايل|رسائل|رساءل) )?(\d{1,4})(?: (?:من )?(?:ال)?(?:رساله|رسايل|رسائل|رساءل|مسج|مسجات))?$/.exec(x);
   return m ? Math.min(100, Number(m[1])) : 0;
 }
+// تدخل بدون ما ينادوه: طالب دايخ أو يطلب مساعدة ومحد رد عليه. قليل: مرة كل 20 دقيقة على الأكثر
+const STUCK = /ما ?فهمت|ما دافهم|منو (?:يعرف|يساعد|يفهمني)|محد يعرف|شلون (?:احل|اسوي|اقره|ادرس|انزل|افتح)|ما (?:اعرف|ادري) (?:شلون|شسوي)|دايخ|دخت|ضايع|احتاج مساعد|ساعدوني|تعبت من|ضايج|خايف من ال(?:امتحان|كوز)/;
+async function onNudge(m: any, t: string) {
+  if (m.reply_to_message || m.forward_origin || m.forward_date || m.sender_chat || t.length < 8 || t.length > 400 || !STUCK.test(nrm(t))) return;
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "chat_off", "blocked_words"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  if (S.private_group !== String(m.chat.id) || S.chat_off === "1" || !GEMINI_KEY || (await ownerIds()).includes(Number(m.from.id))) return;
+  const since = new Date().toISOString();
+  await new Promise((ok) => setTimeout(ok, 45000)); // ينطي الطلاب فرصة يردون أول
+  const { count } = await db.from("group_msgs").select("id", { count: "exact", head: true }).eq("reply_uid", m.from.id).gte("created_at", since);
+  if (count || !(await claim("nudge_at", 20 * 60))) return;
+  const { data: s } = await db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle();
+  const extra = (await memory(m.from.id, t).catch(() => "")) + "\n\nمهم: هذا الطالب ما ناداك. مبين دايخ أو محتاج ومحد رد عليه: ادخل بجملة أو جملتين تفيده بيهن. إذا ما عندك شي مفيد صدك أو السالفة ما تحتاجك، اكتب - بس.";
+  const r = await chatAI(t, "", String(s?.grp || ""), [], false, false, extra);
+  let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ }
+  if (!r.text || r.text.replace(/[-–—\s.]/g, "").length < 3 || (words.length && hasWord(r.text, words))) return;
+  await tgApi("sendMessage", { chat_id: m.chat.id, text: r.text, reply_parameters: { message_id: m.message_id }, link_preview_options: { is_disabled: true } });
+}
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID, called = toBot || CALLED.test(nrm(t)); if (!cmd && !called) return;
@@ -1284,7 +1301,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then((x) => x || onChat(m, t)).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x) return; await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);

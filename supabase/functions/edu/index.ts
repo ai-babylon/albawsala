@@ -794,8 +794,8 @@ async function onWatch(m: any, t: string) {
   }
   const ird = sure || j.ird === true, swore = j.swore === true, defend = isBoss || ird ? "" : clean(j.defend);
   const reply = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
-  if (defend) await reply(defend);
-  else if (!ird && !swore && Number(j.level) >= 1 && clean(j.say) && await claim("say_at", 180)) await tgApi("sendMessage", { chat_id: m.chat.id, text: clean(j.say) });
+  if (defend) { await reply(defend); await mirror(m, t, defend); }
+  else if (!ird && !swore && Number(j.level) >= 1 && clean(j.say) && await claim("say_at", 180)) { await tgApi("sendMessage", { chat_id: m.chat.id, text: clean(j.say) }); await mirror(m, t, clean(j.say)); }
   if (!ird && !swore) return;
   const { data: adm } = await db.from("admins").select("tg_id"); if ((adm || []).some((a: any) => Number(a.tg_id) === uid)) return; // المشرفين ما ينذرون ولا ينكتمون
   const { data: who } = await db.from("students").select("full_name").eq("tg_id", uid).maybeSingle();
@@ -817,6 +817,7 @@ async function onWatch(m: any, t: string) {
   }
   await reply("⚠️ تحذير " + count + " من 2 لـ " + name + "\nخلي الكلام محترم، بعد التحذير الثاني يصير كتم 4 ساعات");
   await tell("تحذير " + count + " من 2 (فشار)");
+  await mirror(m, t, "⚠️ تحذير " + count + " من 2");
 }
 // ===== التصفية التلقائية: الكروب لـ A و B وممثلي الشعب. المسجل بكروب ثاني يتبلغ وينشال (مو حظر دائم)، وغير المسجل ينطلب منه يسجل وما ينشال =====
 async function placeOf(id: number): Promise<{ state: "staff" | "ab" | "other" | "unknown" | "error"; grp?: string; name?: string }> {
@@ -1250,6 +1251,16 @@ function delCount(t: string) {
 }
 // تدخل بدون ما ينادوه: طالب دايخ أو يطلب مساعدة ومحد رد عليه. قليل: مرة كل 20 دقيقة على الأكثر
 const STUCK = /ما ?فهمت|ما دافهم|منو (?:يعرف|يساعد|يفهمني)|محد يعرف|شلون (?:احل|اسوي|اقره|ادرس|انزل|افتح)|ما (?:اعرف|ادري) (?:شلون|شسوي)|دايخ|دخت|ضايع|احتاج مساعد|ساعدوني|تعبت من|ضايج|خايف من ال(?:امتحان|كوز)/;
+// كل تعامل للبوت ويا طالب ينزل أول بأول بقناة المالك الخاصة (chat_channel)، حتى يشوف شلون يتعامل
+async function mirror(m: any, said: string, reply: string) {
+  if ((await ownerIds()).includes(Number(m.from?.id))) return;
+  const { data: st } = await db.from("settings").select("value").eq("key", "chat_channel").maybeSingle(), ch = String(st?.value || "").trim();
+  if (!/^-100\d+$/.test(ch)) return;
+  const { data: who } = await db.from("students").select("full_name, grp").eq("tg_id", m.from.id).maybeSingle();
+  const name = who?.full_name || [m.from.first_name, m.from.last_name].filter(Boolean).join(" ") || "عضو";
+  const d: any = await tgApi("sendMessage", { chat_id: ch, disable_notification: true, link_preview_options: { is_disabled: true }, text: ("👤 " + name + (who?.grp ? " (" + who.grp + ")" : "") + ":\n" + said.slice(0, 1200) + "\n\n🤖 البوت:\n" + reply).slice(0, 4000) });
+  if (!d?.ok) console.error("edu mirror", d?.description);
+}
 async function onNudge(m: any, t: string) {
   if (m.reply_to_message || m.forward_origin || m.forward_date || m.sender_chat || t.length < 8 || t.length > 400 || !STUCK.test(nrm(t))) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "chat_off", "blocked_words"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
@@ -1264,6 +1275,7 @@ async function onNudge(m: any, t: string) {
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ }
   if (!r.text || r.text.replace(/[-–—\s.]/g, "").length < 3 || (words.length && hasWord(r.text, words))) return;
   await tgApi("sendMessage", { chat_id: m.chat.id, text: r.text, reply_parameters: { message_id: m.message_id }, link_preview_options: { is_disabled: true } });
+  await mirror(m, t, r.text);
 }
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
@@ -1307,13 +1319,13 @@ async function onChat(m: any, t: string) {
   const hist = mine.filter((r: any) => r.a && Date.parse(r.created_at) > Date.now() - 12 * 3600e3).slice(0, ad?.role === "owner" ? 2 : 10).reverse(); // المالك: سياق قصير حتى ما يرجع لأسلوب المزح
   const about = !toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : "", asked = about ? t + "\n(يأشر على هاي الرسالة: «" + about.slice(0, 400) + "»)" : t;
   const sm = await smart(t, hist).catch((e) => { console.error("edu smart", String(e)); return null; });
-  if (sm?.send) { const say = await sendLecs(m.chat.id, m.message_id, sm.send); if (say) await tgApi("sendMessage", { chat_id: m.chat.id, text: say, reply_parameters: { message_id: m.message_id } }); await db.from("bot_chat").update({ a: say || "دزيتها: " + sm.send.map((l) => l.title).join("، ").slice(0, 300) }).eq("id", row.id); return; }
+  if (sm?.send) { const say = await sendLecs(m.chat.id, m.message_id, sm.send); if (say) await tgApi("sendMessage", { chat_id: m.chat.id, text: say, reply_parameters: { message_id: m.message_id } }); await mirror(m, t, say || "دز محاضرة: " + sm.send.map((l) => l.title).join("، ")); await db.from("bot_chat").update({ a: say || "دزيتها: " + sm.send.map((l) => l.title).join("، ").slice(0, 300) }).eq("id", row.id); return; }
   const r = sm?.text ? sm : await chatAI(asked, toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : "", String(s?.grp || ""), hist, ad?.role === "owner", S.chat_rami === String(m.from.id), ad?.role === "owner" ? await ownerMem(m, t) : await memory(m.from.id, t).catch(() => "")); if (!r.text) { await logEv("silent", String((r as any).error || "")); return; }
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ } if (words.length && hasWord(r.text, words)) return;
   // مثل الي يكتب: يتأخر شوية حسب طول الرد (المالك ينرد عليه فوراً)
   if (ad?.role !== "owner") { await tgApi("sendChatAction", { chat_id: m.chat.id, action: "typing" }); await new Promise((ok) => setTimeout(ok, Math.min(4000, 700 + r.text!.length * 25))); }
   const d: any = await tgApi("sendMessage", { chat_id: m.chat.id, text: r.text, reply_parameters: { message_id: m.message_id }, link_preview_options: { is_disabled: true } }); // إذا الرسالة انحذفت ما يرد
-  if (d?.ok) await db.from("bot_chat").update({ a: r.text }).eq("id", row.id); else { console.error("edu chat", d?.description); await logEv("send", String(d?.description || "")); }
+  if (d?.ok) { await db.from("bot_chat").update({ a: r.text }).eq("id", row.id); await mirror(m, t, r.text!); } else { console.error("edu chat", d?.description); await logEv("send", String(d?.description || "")); }
   await db.from("bot_chat").delete().lt("created_at", new Date(Date.now() - 2 * 86400e3).toISOString());
 }
 async function onMsg(m: any) {

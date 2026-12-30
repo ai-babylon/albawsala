@@ -1617,13 +1617,14 @@ const DKH: Record<string, string[]> = {
 type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; n: number };
 const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const DKQ = ["وين تلگاه عادةً؟", "شوكت آخر مرة شفته؟", "تحبه لو لا؟ وليش؟", "كبير لو زغير؟", "تحتاجه كل يوم؟", "شنو أول شي يجي ببالك من تسمع بيه؟", "إله صوت أو ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك لو يأذيك؟", "بيا وقت يكون أكثر شي؟", "شنو لونه عادةً؟", "تخاف منه لو عادي؟"];
 function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string } {
   const names = g.p.map((x) => "• " + x.name).join("\n"), b = (text: string, act: string) => ({ text, callback_data: "bra:" + act + ":" + id });
   if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
   if (g.phase === "talk") {
     const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n(الدخيل يدري إنه دخيل، بس ما يعرف الكلمة)\n\n";
     if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
-    return { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n" + g.p[q].name + " يسأل " + g.p[(q + 1) % L].name + " 👈\n\nالسؤال هنا بالكروب وبدون اسم الكلمة. من يخلص السؤال وجوابه اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("👁️ شوف دوري", "me")]] };
+    return { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n" + g.p[q].name + " يسأل " + g.p[(q + 1) % L].name + " 👈\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nالسؤال هنا بالكروب وبدون اسم الكلمة. من يخلص السؤال وجوابه اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("👁️ شوف دوري", "me")]] };
   }
   if (g.phase === "vote") return { text: "🗳️ منو الدخيل؟ كل لاعب يصوت مرة (" + Object.keys(g.votes || {}).length + " من " + g.p.length + ")", kb: [...g.p.map((x, i) => [{ text: x.name, callback_data: "bra:v:" + id + ":" + i }]), [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")]] };
   if (g.phase === "guess") return { text: (g.caught ? "🎯 انكشف! الدخيل هو " : "🙈 ما انكشف! الدخيل چان ") + g.p[g.out!].name + "\n\n" + g.p[g.out!].name + "، اختار الكلمة الي تظنها:", kb: g.opts!.map((w, i) => [{ text: w, callback_data: "bra:g:" + id + ":" + i }]) };

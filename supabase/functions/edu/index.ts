@@ -1312,32 +1312,36 @@ const REACTS: [RegExp, string][] = [
 function reactionFor(n: string): string {
   return TENSE.test(n) || HOT.test(n) || SWEAR.test(n) ? "" : REACTS.find(([re]) => re.test(n))?.[1] || "";
 }
-async function onReact(m: any, t: string) {
+async function onReact(m: any, t: string, dry = false) {
   const e = t && !m.from?.is_bot && !m.sender_chat ? reactionFor(nrm(t)) : "";
+  if (dry) return e;
   if (!e || Math.random() > 0.35) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "chat_off"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
   if (S.private_group !== String(m.chat.id) || S.chat_off === "1" || !(await claim("react_at", 5 * 60))) return;
   const d: any = await tgApi("setMessageReaction", { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: "emoji", emoji: e }] });
   if (!d?.ok) console.error("edu react", d?.description);
 }
-async function onNudge(m: any, t: string) {
+async function onNudge(m: any, t: string, dry = false) {
   if (m.reply_to_message || m.forward_origin || m.forward_date || m.sender_chat || t.length < 8 || t.length > 400 || /@\w{4,}/.test(t)) return;
   const stuck = STUCK.test(nrm(t)), n = nrm(t), ask = !stuck && isSched(t) && /[؟?]|(?:^| )(?:شنو|وين|شوكت|يمته|بيش|اكو|عدنا|عدنه)(?: |$)/.test(n) && !HOT.test(n) && !SWEAR.test(n) && !PRIVATE_RE.test(t);
-  if (!stuck && !ask && (t.length < 20 || Math.random() > 0.04 || TENSE.test(n) || HOT.test(n) || SWEAR.test(n) || PRIVATE_RE.test(t))) return;
+  if (!stuck && !ask && (t.length < 20 || (!dry && Math.random() > 0.04) || TENSE.test(n) || HOT.test(n) || SWEAR.test(n) || PRIVATE_RE.test(t))) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "chat_off", "blocked_words"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
   if (S.private_group !== String(m.chat.id) || S.chat_off === "1" || !GEMINI_KEY || (await ownerIds()).includes(Number(m.from.id))) return;
   const since = new Date().toISOString();
+  if (!dry) {
   await new Promise((ok) => setTimeout(ok, 45000)); // ينطي الطلاب فرصة يردون أول
   const { count } = await db.from("group_msgs").select("id", { count: "exact", head: true }).eq("reply_uid", m.from.id).gte("created_at", since);
   if (count) return;
   const { count: busy } = await db.from("group_msgs").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 90e3).toISOString());
   if (ask) { const { count: others } = await db.from("group_msgs").select("id", { count: "exact", head: true }).neq("user_id", m.from.id).gte("created_at", since); if ((others || 0) >= 2) return; } // ناس دتحچي: يمكن جاوبوه بدون رد
-  if ((busy || 0) >= 8 || !(await claim(stuck ? "nudge_at" : ask ? "ask_at" : "free_at", stuck ? 20 * 60 : ask ? 15 * 60 : 3 * 3600))) return; // الكروب مشتعل: يسكت
+  if ((busy || 0) >= 8 || !(await claim(stuck ? "nudge_at" : ask ? "ask_at" : "free_at", stuck ? 20 * 60 : ask ? 15 * 60 : 3 * 3600))) return;
+  } // الكروب مشتعل: يسكت
   const { data: s } = await db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle();
   const extra = (await memory(m.from.id, t).catch(() => "")) + "\n\nمهم: هذا الطالب ما ناداك. " + (ask ? "سأل عن الدوام أو الواجب أو الامتحان ومحد جاوبه: جاوبه باختصار من «المعلومات» بس. إذا الجواب مو موجود بيها اكتب - بس." : stuck ? "مبين دايخ أو محتاج ومحد رد عليه: ادخل بجملة أو جملتين تفيده بيهن." : "شارك بالسالفة مثل واحد من الكروب بجملة قصيرة وحدة، بس إذا عندك شي حلو أو مفيد صدك.") + " إذا ما عندك شي مفيد صدك أو السالفة ما تحتاجك، اكتب - بس.";
   const r = await chatAI(t, "", String(s?.grp || ""), [], false, false, extra);
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ }
-  if (!r.text || r.text.replace(/[-–—\s.]/g, "").length < 3 || (words.length && hasWord(r.text, words))) return;
+  if (!r.text || r.text.replace(/[-–—\s.]/g, "").length < 3 || (words.length && hasWord(r.text, words))) return dry ? { kind: stuck ? "stuck" : ask ? "ask" : "free", silent: r.text || r.error } : undefined;
+  if (dry) return { kind: stuck ? "stuck" : ask ? "ask" : "free", reply: r.text };
   await tgApi("sendMessage", { chat_id: m.chat.id, text: r.text, reply_parameters: { message_id: m.message_id }, link_preview_options: { is_disabled: true } });
   await mirror(m, t, r.text);
 }
@@ -1496,6 +1500,7 @@ Deno.serve(async (req) => {
     if (body.action === "whinfo") { const r: any = await tgApi("getWebhookInfo", {}); const x = r?.result || {}; return json({ ok: !!r?.ok, url: x.url || "", pending: x.pending_update_count, last_error: x.last_error_message || "", allowed: x.allowed_updates || null }); }
     if (body.action === "setwh") { const r: any = await tgApi("setWebhook", { url: Deno.env.get("SUPABASE_URL") + "/functions/v1/edu", secret_token: s.value, allowed_updates: ["callback_query", "message", "edited_message"], drop_pending_updates: false }); return json({ ok: !!r?.ok, description: r?.description }); }
     if (body.action === "report") return json(await report());
+    if (body.action === "chat_test" && body.sim) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value, m = { chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, t = String(body.sim); return json({ react: await onReact(m, t, true), nudge: (await onNudge(m, t, true)) || null }); }
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
     if (body.action === "chat_test" && body.tom) return json(await draftAdd("ضيف " + String(body.tom))); // فحص فهم الرد بدون نشر

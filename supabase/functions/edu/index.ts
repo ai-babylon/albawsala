@@ -1614,7 +1614,7 @@ const DKH: Record<string, string[]> = {
   "تكنولوجيا": ["الموبايل", "الحاسبة", "الشاحن", "السماعة", "الكاميرا", "الإنترنت", "الكيبورد", "كلمة المرور", "الشاشة", "الباوربانك"],
   "حيوانات": ["الجمل", "البزون", "الديك", "الحوت", "الزرافة", "السلحفاة", "النحلة", "الصقر", "الخروف", "القرد"],
 };
-type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; stop?: number[]; n: number };
+type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; stop?: number[]; left?: string; n: number };
 const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const DKQ = ["تلگاه بالبيت؟", "شفته هالأسبوع؟", "تحبه؟", "هو أكبر من الإنسان؟", "تحتاجه كل يوم؟", "إله صوت؟", "إله ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك؟", "يكثر بالليل؟", "ينوكل؟", "تخاف منه؟"];
@@ -1636,7 +1636,7 @@ function dkhFace(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
     const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n«شوف دوري» تگلك إذا انت الدخيل لو لا\n\n";
     if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
     const A = g.p[q], B = g.p[(q + 1) % L];
-    const view = { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n🎤 يسأل: " + A.name + "\n🙋 يجاوب: " + B.name + "\n\nيا " + A.name + " انت اسأل، ويا " + B.name + " انت جاوب بس: نعم أو لا.\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nاسأل هنا بالكروب وبدون اسم الكلمة. بعد ما يجاوبك اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("🚪 طلّعه (مو موجود)", "k")], [b("👁️ شوف دوري", "me")]] };
+    const view = { text: intro + (g.left ? "🚪 طلع " + g.left + ". إذا بعدك موجود اكتب: رجعوني\n\n" : "") + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n🎤 يسأل: " + A.name + "\n🙋 يجاوب: " + B.name + "\n\nيا " + A.name + " انت اسأل، ويا " + B.name + " انت جاوب بس: نعم أو لا.\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nاسأل هنا بالكروب وبدون اسم الكلمة. بعد ما يجاوبك اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("🚪 طلّعه (مو موجود)", "k")], [b("👁️ شوف دوري", "me")]] };
     const after = (k: string) => view.text.indexOf(k) + k.length, tag = (off: number, x: { id: number; name: string }) => ({ type: "text_mention", offset: off, length: x.name.length, user: { id: x.id } });
     return { ...view, entities: [tag(after("🎤 يسأل: "), A), tag(after("🙋 يجاوب: "), B)] };
   }
@@ -1653,7 +1653,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
     g.phase = "guess"; g.opts = shuffle([g.word!, ...shuffle(DKH[g.cat!].filter((w) => w !== g.word)).slice(0, 5)]); return { changed: true }; };
   if (g.phase === "done") return { toast: "خلصت هاي اللعبة" };
   if (act === "x") return lead ? (g.phase = "done", { changed: true, end: "انلغت اللعبة" }) : { toast: "بس صاحب اللعبة يلغيها" };
-  if (act === "j") { if (g.phase !== "join") return { toast: "بدت اللعبة، انتظر الجاية" }; if (me >= 0) return { toast: "انت باللعبة" }; if (g.p.length >= 12) return { toast: "اللعبة مليانة" }; g.p.push({ id: uid, name: name.slice(0, 20) || "لاعب" }); return { changed: true, toast: "انضميت ✋" }; }
+  if (act === "j") { if (g.phase !== "join" && g.phase !== "talk") return { toast: "بدت اللعبة، انتظر الجاية" }; if (me >= 0) return { toast: "انت باللعبة" }; if (g.p.length >= 12) return { toast: "اللعبة مليانة" }; g.p.push({ id: uid, name: name.slice(0, 20) || "لاعب" }); delete g.left; return { changed: true, toast: "انضميت ✋" }; }
   if (act === "go") { if (g.phase === "join") shuffle(g.p); if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; if (g.p.length < 3) return { toast: "لازم ٣ لاعبين على الأقل" };
     const cats = Object.keys(DKH); g.cat = cats[rndN(cats.length)]; g.word = DKH[g.cat][rndN(DKH[g.cat].length)]; g.out = rndN(g.p.length); g.phase = "talk"; g.votes = {}; g.q = 0; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
@@ -1668,10 +1668,10 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
     const gone = g.p[r].name, wasOut = r === g.out;
     if (wasOut || L <= 3) { g.phase = "done"; return { changed: true, end: "🚪 طلع " + gone + (wasOut ? "، وهو چان الدخيل! فازوا أهل السالفة 👏" : "، وبقوا أقل من ٣ فانتهت اللعبة") + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; }
     g.p.splice(r, 1); if (g.out! > r) g.out!--; if (r < q) g.q = q - 1;
-    return { changed: true, toast: "طلع " + gone }; }
+    g.left = gone; return { changed: true, toast: "طلع " + gone }; }
   if (act === "nx") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
     if (q < L && me !== q) return { toast: "بس " + g.p[q].name + " (الي يسأل) يضغط «كملت»" };
-    g.q = q >= L ? 0 : q + 1; return { changed: true }; }
+    g.q = q >= L ? 0 : q + 1; delete g.left; return { changed: true }; }
   if (act === "vo") { if (g.phase !== "talk") return {}; if ((g.q || 0) < g.p.length && !lead) return { toast: "أول كل واحد يسأل، بعدين نصوت" }; g.phase = "vote"; return { changed: true }; }
   if (act === "v") { if (g.phase !== "vote") return {}; if (i === me) return { toast: "ما تصوت على نفسك 😄" }; if (!(i >= 0 && i < g.p.length)) return {}; if (String(uid) in g.votes!) return { toast: "صوتت قبل" }; g.votes![String(uid)] = i;
     return Object.keys(g.votes!).length >= g.p.length ? tally() : { changed: true, toast: "انسجل صوتك" }; }
@@ -1684,7 +1684,7 @@ function dkhAsk(t: string): "game" | "join" | "new" | null {
   if (n.length > 60) return null;
   if (/^(?:عيد(?:وا)? (?:ال)?لعبه|لعبه جديده|الغ(?:ي)? (?:ال)?لعبه|عيد (?:ال)?دخيل|(?:ال)?دخيل عيدو?ها(?: من البدايه)?|عيدو?ها من البدايه)$/.test(n)) return "new";
   if (/^(?:لعبه )?(?:ال)?دخيل$|^(?:برا|بره) السالفه$/.test(n) || (/دخيل|(?:برا|بره) السالفه/.test(n) && /العب|نلعب|يلعب|تلعب|لعبه|شارك|نبدي|ابدي|بلش/.test(n))) return "game";
-  return /^(?:(?:و)?(?:اني|انا) )?(?:هم )?(?:العب|انضم|ضيفوني|سجلني)(?: هم| وياكم| معكم)?$/.test(n) ? "join" : null;
+  return /^(?:(?:و)?(?:اني|انا) )?(?:هم )?(?:العب|انضم|ضيفوني|سجلني|رجعوني|دخلوني)(?: هم| وياكم| معكم)?$/.test(n) ? "join" : null;
 }
 async function onDakhil(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
@@ -1714,7 +1714,7 @@ async function onDakhil(m: any, t: string) {
       await db.from("bot_drafts").update({ body: { ...g, phase: "done" } }).eq("id", open[0].id); }
   } else if (open?.length) {
     const g = open[0].body as Dkh, was = g.n;
-    if (g.phase === "join" && dkhStep(g, "j", m.from.id, String(m.from.first_name || ""), 0, false).changed) { g.n = was + 1; await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was)); }
+    if ((g.phase === "join" || g.phase === "talk") && dkhStep(g, "j", m.from.id, String(m.from.first_name || ""), 0, false).changed) { g.n = was + 1; await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was)); }
     if (await claim("game_at", 15)) { const v = dkhView(g, open[0].id); await tgApi("sendMessage", { chat_id: m.chat.id, text: v.text, ...(v.entities ? { entities: v.entities } : {}), reply_markup: { inline_keyboard: v.kb } }); }
     return true;
   }
@@ -1754,6 +1754,8 @@ function dkhSim() {
   const kick = (uid: number) => { const o = dkhStep(h, "k", uid, "x", -1, false); log.push({ act: "k", uid, toast: o.toast, left: h.p.map((x) => x.id), out: h.p[h.out!]?.id, q: h.q, phase: h.phase, end: o.end }); };
   kick(3); kick(1); kick(1);
   const c: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 1, votes: {}, q: 0, n: 0 };
+  const r: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 3, votes: {}, q: 0, n: 0 };
+  for (const [act, u] of [["k", 1], ["j", 2], ["j", 2]] as [string, number][]) { const o = dkhStep(r, act, u, "لاعب" + u, -1, false); log.push({ act, uid: u, toast: o.toast, players: r.p.map((x) => x.id), out: r.p[r.out!]?.id, note: r.left }); }
   for (const u of [2, 2, 9, 3, 4]) { const o = dkhStep(c, "c", u, "x", -1, false); log.push({ act: "c", uid: u, toast: o.toast, phase: c.phase, end: o.end }); }
   return log;
 }

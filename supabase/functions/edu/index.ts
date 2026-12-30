@@ -1623,7 +1623,7 @@ function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string 
   if (g.phase === "talk") {
     const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n\n";
     if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
-    return { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n👈 " + g.p[q].name + " اسأل " + g.p[(q + 1) % L].name + "\n\nاسأله هنا بالكروب عن الكلمة بدون ما تگول اسمها، ومن يجاوب اضغطوا «التالي».", kb: [[b("➡️ التالي", "nx")], [b("👁️ شوف دوري", "me"), b("🗳️ نصوت", "vo")]] };
+    return { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n👈 " + g.p[q].name + " اسأل " + g.p[(q + 1) % L].name + "\n\nاسأله هنا بالكروب عن الكلمة بدون ما تگول اسمها، ومن يجاوب اضغطوا «التالي».", kb: [[b("➡️ التالي", "nx")], [b("👁️ شوف دوري", "me")]] };
   }
   if (g.phase === "vote") return { text: "🗳️ منو الدخيل؟ كل لاعب يصوت مرة (" + Object.keys(g.votes || {}).length + " من " + g.p.length + ")", kb: [...g.p.map((x, i) => [{ text: x.name, callback_data: "bra:v:" + id + ":" + i }]), [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")]] };
   if (g.phase === "guess") return { text: (g.caught ? "🎯 انكشف! الدخيل هو " : "🙈 ما انكشف! الدخيل چان ") + g.p[g.out!].name + "\n\n" + g.p[g.out!].name + "، اختار الكلمة الي تظنها:", kb: g.opts!.map((w, i) => [{ text: w, callback_data: "bra:g:" + id + ":" + i }]) };
@@ -1646,7 +1646,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (act === "nx") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
     if (!lead && q < L && me !== q && me !== (q + 1) % L) return { toast: "يضغطها السائل أو المسؤول" };
     g.q = q >= L ? 0 : q + 1; return { changed: true }; }
-  if (act === "vo") { if (g.phase !== "talk") return {}; g.phase = "vote"; return { changed: true }; }
+  if (act === "vo") { if (g.phase !== "talk") return {}; if ((g.q || 0) < g.p.length && !lead) return { toast: "أول كل واحد يسأل، بعدين نصوت" }; g.phase = "vote"; return { changed: true }; }
   if (act === "v") { if (g.phase !== "vote") return {}; if (i === me) return { toast: "ما تصوت على نفسك 😄" }; if (!(i >= 0 && i < g.p.length)) return {}; if (String(uid) in g.votes!) return { toast: "صوتت قبل" }; g.votes![String(uid)] = i;
     return Object.keys(g.votes!).length >= g.p.length ? tally() : { changed: true, toast: "انسجل صوتك" }; }
   if (act === "end") return g.phase !== "vote" ? {} : lead || Object.keys(g.votes || {}).length >= g.p.length - 1 ? tally() : { toast: "بعد ناس ما صوتوا" };
@@ -1669,7 +1669,7 @@ async function onDakhil(m: any, t: string) {
   if (!ask) return true; // سوالف اللاعبين رداً على رسالة اللعبة: الذكاء ما يتدخل
   const { data: open } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString()).neq("body->>phase", "done").order("created_at", { ascending: false }).limit(1);
   if (ask === "new") {
-    if (open?.length) { const g = open[0].body as Dkh; if (m.from.id !== g.by && !(await ownerIds()).includes(Number(m.from.id))) return false; await db.from("bot_drafts").update({ body: { ...g, phase: "done" } }).eq("id", open[0].id); }
+    if (open?.length) { const g = open[0].body as Dkh; if (!g.p.some((x) => x.id === m.from.id) && !(await ownerIds()).includes(Number(m.from.id))) return false; await db.from("bot_drafts").update({ body: { ...g, phase: "done" } }).eq("id", open[0].id); }
   } else if (open?.length) {
     const g = open[0].body as Dkh, was = g.n;
     if (g.phase === "join" && dkhStep(g, "j", m.from.id, String(m.from.first_name || ""), 0, false).changed) { g.n = was + 1; await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was)); }
@@ -1704,7 +1704,7 @@ async function onDakhilBtn(cq: any, act: string, id: string, i: number) {
 function dkhSim() {
   const g: Dkh = { chat: 0, by: 1, p: [{ id: 1, name: "لاعب١" }], phase: "join", n: 0 }, log: any[] = [];
   const run = (act: string, uid: number, i = -1) => { const o = dkhStep(g, act, uid, "لاعب" + uid, i, false); log.push({ act, uid, toast: o.toast, phase: g.phase, end: o.end }); };
-  run("go", 1); run("j", 2); run("j", 2); run("j", 3); run("go", 2); run("go", 1); run("me", 1); run("me", 2); run("me", 9); run("nx", 1); run("vo", 2);
+  run("go", 1); run("j", 2); run("j", 2); run("j", 3); run("go", 2); run("go", 1); run("me", 1); run("me", 2); run("me", 9); run("vo", 2); run("nx", 1); run("nx", 1); run("nx", 1); run("vo", 2);
   const at = (u: number) => g.p.findIndex((x) => x.id === u);
   run("v", 1, at(1)); for (const u of [1, 2, 3]) run("v", u, at(u) === g.out ? (g.out! + 1) % 3 : g.out!); run("g", g.p[g.out!].id, 0);
   return log;

@@ -1285,7 +1285,8 @@ async function onRem(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const n = nrm(t).replace("بمرور ", "بعد "), isList = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:(?:ممكن )?(?:تنطيني |انطيني |دزلي )?(?:شنو |شوكت )?(?:هي )?(?:ال)?مواعيد(?:نا)?|(?:ممكن )?(?:تنطيني |انطيني |دزلي )?جدول (?:مواعيد )?(?:ال)?امتحانات|شنو (?:هي )?(?:ال)?(?:امتحانات|واجبات)(?: و(?:ال)?(?:امتحانات|واجبات))?)(?: كلها)?(?: القادمه| الجايه| الجاي| المطلوبه)?(?: كلها)? ?[؟?]?$/.test(n), isRem = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:بعد (?:نص |ربع )?(?:\d+ )?(?:دقيقه|دقايق|ساعه|ساعات|ساعتين) )?ذكرني(?: |$)/.test(n.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)));
   const mine = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:شنو )?تذكيراتي[؟?]?$/.test(n), drop = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:الغي|الغ|امسح|وقف) (?:كل )?(?:ال)?(?:تذكيراتي|تذكير(?:ي|ات)?)$/.test(n);
-  if (!isList && !isRem && !mine && !drop) return false;
+  const pomo = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:بومودورو|مؤقت دراسه|مؤقت المذاكره)$/.test(n);
+  if (!isList && !isRem && !mine && !drop && !pomo) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
@@ -1301,17 +1302,17 @@ async function onRem(m: any, t: string, dry = false): Promise<any> {
     const day = (ms: number) => Math.floor((ms + 3 * 3600e3) / 86400e3);
     out = await say((data || []).length ? "🗓️ المواعيد الجاية:\n\n" + data!.map((e: any) => { const d = day(Date.parse(e.exam_at)) - day(Date.now()); return "• " + e.title + (e.groups?.length === 1 ? " (" + e.groups[0] + ")" : "") + "\n  " + bagh(e.exam_at) + " — " + (d === 0 ? "اليوم" : d === 1 ? "باجر" : "باقي " + d + " أيام"); }).join("\n") : "ماكو مواعيد مسجلة حالياً 🌷");
   } else {
-    const at = remAt(n);
+    const at = pomo ? Date.now() + 25 * 60e3 : remAt(n);
     if (!at || at - Date.now() > 23 * 3600e3) out = await say("اكتبها هيج: ذكرني بعد 20 دقيقة أسلم الواجب، أو: ذكرني باجر الساعة 8 أجيب الملزمة (أكثر شي ليوم واحد)");
     else {
-      const what = t.replace(/^.*?ذكرني\s*/, "").slice(0, 300);
+      const what = pomo ? "خلصت 25 دقيقة دراسة، خذ استراحة 5 دقايق ☕" : t.replace(/^.*?ذكرني\s*/, "").slice(0, 300);
       if (!dry) {
         const { count } = await db.from("bot_drafts").select("id", { count: "exact", head: true }).eq("tg_id", m.from.id).like("id", "rem%");
         if ((count || 0) >= 3) { await say("عندك ٣ تذكيرات بعدها ما خلصت، انتظر وحدة منهن"); return true; }
         const { error } = await db.from("bot_drafts").insert({ id: "rem" + b64u(crypto.getRandomValues(new Uint8Array(12))), tg_id: m.from.id, body: { at, chat: m.chat.id, msg: m.message_id, name: String(m.from.first_name || "").slice(0, 40), what } });
         if (error) { console.error("edu rem", error.message); return false; }
       }
-      out = await say("تمام، أذكرك " + bagh(new Date(at).toISOString()) + " ⏰");
+      out = await say(pomo ? "بديت المؤقت ⏱️ ركز 25 دقيقة وأنبهك للاستراحة" : "تمام، أذكرك " + bagh(new Date(at).toISOString()) + " ⏰");
     }
   }
   return dry ? out : true;
@@ -1385,7 +1386,7 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
-  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• بومودورو — مؤقت دراسة 25 دقيقة\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
   if (tt) { const out = truthTable(tt[1]); return done(await say(out ? "🧮 " + tt[1].trim() + "\n\n" + out : "اكتبها هيج (لحد ٤ متغيرات): جدول الحقيقة A AND (B OR NOT C)")); }
   if (cv) {
     const num = cv[1].toLowerCase(), from = cv[2] ? BASE[cv[2]] : 10, to = BASE[cv[3]];

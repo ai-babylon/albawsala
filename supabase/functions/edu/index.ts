@@ -1653,9 +1653,10 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (act === "g") { if (g.phase !== "guess") return {}; if (me !== g.out) return { toast: "بس الدخيل يختار" }; const ok = g.opts![i] === g.word; return finish(ok || !g.caught, (g.caught ? "انكشف الدخيل" : "ما انكشف الدخيل") + (ok ? "، وعرف الكلمة ✔️" : "، وخمن غلط: " + (g.opts![i] || ""))); }
   return {};
 }
-function dkhAsk(t: string): "game" | "join" | null {
+function dkhAsk(t: string): "game" | "join" | "new" | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").trim();
   if (n.length > 60) return null;
+  if (/^(?:عيد(?:وا)? (?:ال)?لعبه|لعبه جديده|الغ(?:ي)? (?:ال)?لعبه|عيد (?:ال)?دخيل)$/.test(n)) return "new";
   if (/^(?:لعبه )?(?:ال)?دخيل$|^(?:برا|بره) السالفه$/.test(n) || (/دخيل|(?:برا|بره) السالفه/.test(n) && /العب|نلعب|يلعب|تلعب|لعبه|شارك|نبدي|ابدي|بلش/.test(n))) return "game";
   return /^(?:(?:و)?(?:اني|انا) )?(?:هم )?(?:العب|انضم|ضيفوني|سجلني)(?: هم| وياكم| معكم)?$/.test(n) ? "join" : null;
 }
@@ -1667,7 +1668,9 @@ async function onDakhil(m: any, t: string) {
   if (pg !== String(m.chat.id)) return false;
   if (!ask) return true; // سوالف اللاعبين رداً على رسالة اللعبة: الذكاء ما يتدخل
   const { data: open } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString()).neq("body->>phase", "done").order("created_at", { ascending: false }).limit(1);
-  if (open?.length) {
+  if (ask === "new") {
+    if (open?.length) { const g = open[0].body as Dkh; if (m.from.id !== g.by && !(await ownerIds()).includes(Number(m.from.id))) return false; await db.from("bot_drafts").update({ body: { ...g, phase: "done" } }).eq("id", open[0].id); }
+  } else if (open?.length) {
     const g = open[0].body as Dkh, was = g.n;
     if (g.phase === "join" && dkhStep(g, "j", m.from.id, String(m.from.first_name || ""), 0, false).changed) { g.n = was + 1; await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was)); }
     if (await claim("game_at", 15)) { const v = dkhView(g, open[0].id); await tgApi("sendMessage", { chat_id: m.chat.id, text: v.text, reply_markup: { inline_keyboard: v.kb } }); }
@@ -1701,8 +1704,9 @@ async function onDakhilBtn(cq: any, act: string, id: string, i: number) {
 function dkhSim() {
   const g: Dkh = { chat: 0, by: 1, p: [{ id: 1, name: "لاعب١" }], phase: "join", n: 0 }, log: any[] = [];
   const run = (act: string, uid: number, i = -1) => { const o = dkhStep(g, act, uid, "لاعب" + uid, i, false); log.push({ act, uid, toast: o.toast, phase: g.phase, end: o.end }); };
-  run("go", 1); run("j", 2); run("j", 2); run("j", 3); run("go", 2); run("go", 1); run("me", 1); run("me", 2); run("me", 9); run("vo", 2);
-  run("v", 1, 0); for (const u of [1, 2, 3]) run("v", u, u - 1 === g.out ? (g.out! + 1) % 3 : g.out!); run("g", g.p[g.out!].id, 0);
+  run("go", 1); run("j", 2); run("j", 2); run("j", 3); run("go", 2); run("go", 1); run("me", 1); run("me", 2); run("me", 9); run("nx", 1); run("vo", 2);
+  const at = (u: number) => g.p.findIndex((x) => x.id === u);
+  run("v", 1, at(1)); for (const u of [1, 2, 3]) run("v", u, at(u) === g.out ? (g.out! + 1) % 3 : g.out!); run("g", g.p[g.out!].id, 0);
   return log;
 }
 async function onTomReply(m: any, t: string) {

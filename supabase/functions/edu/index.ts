@@ -1302,7 +1302,7 @@ async function onReact(m: any, t: string) {
   if (!d?.ok) console.error("edu react", d?.description);
 }
 async function onNudge(m: any, t: string) {
-  if (m.reply_to_message || m.forward_origin || m.forward_date || m.sender_chat || t.length < 8 || t.length > 400) return;
+  if (m.reply_to_message || m.forward_origin || m.forward_date || m.sender_chat || t.length < 8 || t.length > 400 || /@\w{4,}/.test(t)) return;
   const stuck = STUCK.test(nrm(t)), n = nrm(t);
   if (!stuck && (t.length < 20 || Math.random() > 0.04 || TENSE.test(n) || HOT.test(n) || SWEAR.test(n) || PRIVATE_RE.test(t))) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "chat_off", "blocked_words"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));

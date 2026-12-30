@@ -1404,7 +1404,7 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
-  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• آخر المحاضرات — أحدث الملفات\n• مصطلح / مصطلح برمجة — مصطلح ومعناه\n• احسب (12+3)*4 — حاسبة\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• بومودورو — مؤقت دراسة 25 دقيقة\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• القوانين — قوانين الكروب\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• آخر المحاضرات — أحدث الملفات\n• مصطلح / مصطلح برمجة — مصطلح ومعناه\n• احسب (12+3)*4 — حاسبة\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• بومودورو — مؤقت دراسة 25 دقيقة\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• القوانين — قوانين الكروب\n• العاب — حزورة وحجرة ورقة مقص ورميات\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
   if (tt) { const out = truthTable(tt[1]); return done(await say(out ? "🧮 " + tt[1].trim() + "\n\n" + out : "اكتبها هيج (لحد ٤ متغيرات): جدول الحقيقة A AND (B OR NOT C)")); }
   if (fresh) {
     const L = (await lectures()).slice(-6).reverse();
@@ -1466,6 +1466,39 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   }
   if (!dry) { const { error } = await db.from("settings").upsert({ key: "notes", value: JSON.stringify(all) }, { onConflict: "key" }); if (error) { console.error("edu note", error.message); return done(await say("ما انحفظ، جرب مرة ثانية")); } }
   return done(await say(del ? "انمسحت 👍" : "انحفظت 👍 تطلع بكتابة #" + key.replace(/ /g, "_")));
+}
+// ===== ألعاب خفيفة بدون Gemini: رميات تلي، حجرة ورقة مقص، وحزورة مصطلحات =====
+async function onGame(m: any, t: string, dry = false): Promise<any> {
+  if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
+  const n = nrm(t), bare = n.replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "");
+  const DICE: Record<string, string> = { "نرد": "🎲", "زار": "🎲", "سهم": "🎯", "سله": "🏀", "طوبه": "⚽", "بولنك": "🎳" };
+  const menu = /^(?:العاب|لعبه|خلي نلعب|نلعب)[؟?]?$/.test(bare), dice = DICE[bare], rps = /^(حجره|ورقه|مقص)$/.exec(bare), riddle = /^(?:حزوره|حزوره مصطلح|لغز)$/.test(bare);
+  if (!menu && !dice && !rps && !riddle) return false;
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  if (pg !== String(m.chat.id)) return false;
+  if (!dry && !(await claim("game_at", 20))) return true; // ما يغرك الكروب
+  const rp = { message_id: m.message_id, allow_sending_without_reply: true };
+  const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
+  const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
+  if (menu) return say("🎮 الألعاب:\n\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
+  if (rps) {
+    const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
+    return say(SHOW[me] + "\n" + (me === you ? "تعادل، عيدها 😄" : (you - me + 3) % 3 === 1 ? "فزت عليّ 👏" : "فزت عليك 😎"));
+  }
+  const L = (await lectures()).filter((l) => l.sum);
+  for (let k = 0; k < 4 && L.length; k++) {
+    const l = L[rnd(L.length)], { data } = await db.from("study").select("terms").eq("post_id", l.id).eq("status", "ok").maybeSingle();
+    const T = (Array.isArray(data?.terms) ? data!.terms : []).filter((x: any) => x?.en && x?.ar && String(x.en).length <= 90);
+    const uniq = [...new Map(T.map((x: any) => [String(x.en).toLowerCase(), x])).values()] as any[];
+    if (uniq.length < 4) continue;
+    const four = uniq.sort(() => Math.random() - 0.5).slice(0, 4), right = rnd(4);
+    const poll = { chat_id: m.chat.id, question: ("🧩 " + l.subject + " — شنو المصطلح: " + four[right].ar).slice(0, 300), options: four.map((x) => ({ text: String(x.en) })), type: "quiz", correct_option_ids: [right], is_anonymous: false, reply_parameters: rp };
+    if (dry) return { poll };
+    const d: any = await tgApi("sendPoll", poll); if (!d?.ok) console.error("edu game", d?.description);
+    return true;
+  }
+  return say("ما طلعت حزورة، جرب مرة ثانية");
 }
 async function onTomReply(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
@@ -1642,7 +1675,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -1748,6 +1781,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.rem) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ rem: await onRem({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.rem), true) }); }
     if (body.action === "chat_test" && body.quiz) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ quiz: await onQuiz({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.quiz), true) }); }
     if (body.action === "chat_test" && body.note) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ note: await onNote({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1, reply_to_message: { message_id: 2, text: "x" } }, String(body.note), true) }); }
+    if (body.action === "chat_test" && body.game) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ game: await onGame({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.game), true) }); }
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
     if (body.action === "chat_test" && body.tom) return json(await draftAdd("ضيف " + String(body.tom))); // فحص فهم الرد بدون نشر

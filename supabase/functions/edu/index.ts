@@ -1647,7 +1647,8 @@ function dkhFace(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
 // خطوة وحدة: ترجع رسالة التنبيه للضاغط، وتغير الحالة إذا لازم
 function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss: boolean): { toast?: string; changed?: boolean; end?: string; quiet?: boolean } {
   const me = g.p.findIndex((x) => x.id === uid), lead = uid === g.by || boss;
-  const finish = (won: boolean, why: string) => { g.phase = "done"; g.won = won; return { changed: true, end: "🏁 " + why + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\n" + (won ? "فاز الدخيل 😎" : "فازوا أهل السالفة 👏") + "\n\nلعبة جديدة؟ اكتبوا: الدخيل\nالنقاط: ترتيب اللعبة" }; };
+  const finish = (won: boolean, why: string) => { g.phase = "done"; g.won = won; const tallied = g.p.map((x, k) => ({ name: x.name, n: Object.values(g.votes || {}).filter((v) => v === k).length })).filter((x) => x.n).sort((a, b) => b.n - a.n).map((x) => x.name + " " + x.n).join("، ");
+    return { changed: true, end: "🏁 " + why + (tallied ? "\n🗳️ الأصوات: " + tallied : "") + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\n" + (won ? "فاز الدخيل 😎" : "فازوا أهل السالفة 👏") + "\n\nلعبة جديدة؟ اكتبوا: الدخيل\nالنقاط: ترتيب اللعبة" }; };
   const tally = () => { const c = g.p.map((_, k) => Object.values(g.votes || {}).filter((v) => v === k).length), top = Math.max(...c), win = c.indexOf(top);
     g.caught = !!top && c.filter((x) => x === top).length === 1 && win === g.out;
     g.phase = "guess"; g.opts = shuffle([g.word!, ...shuffle(DKH[g.cat!].filter((w) => w !== g.word)).slice(0, 5)]); return { changed: true }; };

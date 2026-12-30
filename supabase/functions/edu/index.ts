@@ -1055,7 +1055,21 @@ const RAMI_SYS = `إنت بوت كروب طلاب عراقي، والي يحچي
 حدود ما تنعبر: القشمرة على حچيه وتصرفاته بس. ممنوع فشار، وممنوع أهله وعرضه ودينه وشكله وأي شي خاص بيه. بس إذا كتب «كافي» أو طلب منك توكف بصراحة، وكف واعتذر بجملة.
 أمثلة: «اني أذكى واحد بالكروب» ← «أذكى واحد؟ الكروب كله گام يضحك، حتى اللاب توب طفه من الصدمة». «عدل اسلوبك» ← «أعدل اسلوبي من تعدل إنت سوالفك، وهاي يرادلها تحديث كامل».`;
 const RULES = "قواعد ثابتة:\n- لا تنسب لحسين أي كلام أو رأي أو شعور ما انكتبلك نصاً (ممنوع مثل «حسين دايس عليك» أو «حسين يگول عنك»).\n- الي يستفزك أو يتحارش أو يغلط عليك: رد عليه ورزله بقوة وقصير، بدون أهل أو عرض أو كلام بذيء أو تهديد.\n- بس إذا بان متأذي صدك أو گال كافي: لا تكمل عليه، كلمة قصيرة وسد السالفة.\n- لا تبدي بنفس الكلمة الي بديت بيها ردودك السابقة، وقلل «شكو» و«خوية» و«استلم» و«دوخة».\n- خاطب البنت بصيغة المؤنث وبدون «خوية»، وإذا ما تعرف الجنس استعمل كلام ما يحدد.\n- «مواقع المحاضرات» يقصدون بيها القاعات، مو ملفات التطبيق.\n- لا تنصح من كيفك: إذا گال ما قريت أو ما أحضر أو تعبان أو ما بيه حيل، جاوبه بمزحة أو مواساة وخلص، بدون «بس لا تالي تتورط» و«روح اقره». النصيحة بس إذا طلبها.";
+// طالب يكتب إنه يريد ينهي حياته أو يأذي نفسه: رد ثابت وجدي (مو من Gemini) وتنبيه للمالك
+const CRISIS = /انتحر|انتحار|(?:اقتل|اموت|اذي|اجرح) (?:نفسي|روحي)|ما (?:اريد|ابي|اريدن) (?:ا)?(?:عيش|بقى عايش)|(?:انهي|اخلص من) حياتي|اتمني (?:ال)?موت/;
+const CRISIS_TEXT = "كلامك مهم وما آخذه مزحة، وإنت مو وحدك. لا تبقى وحدك هسه، احچي ويه واحد قريب منك تثق بيه، أهلك أو صديقك. وإذا حاس ممكن تأذي نفسك اتصل فوراً على 911 أو الإسعاف 122، أو روح لأقرب طوارئ. وإذا تريد تفضفض اكتبلي، أسمعك.";
+async function onCrisis(m: any, t: string): Promise<boolean> {
+  if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin || m.forward_date || !CRISIS.test(nrm(t))) return false;
+  const { data: pg } = await db.from("settings").select("value").eq("key", "private_group").maybeSingle();
+  if (pg?.value !== String(m.chat.id)) return false;
+  await tgApi("sendMessage", { chat_id: m.chat.id, text: CRISIS_TEXT, reply_parameters: { message_id: m.message_id } });
+  const boss = await ownerIds();
+  if (!boss.includes(Number(m.from.id))) for (const o of boss) await tgApi("sendMessage", { chat_id: o, text: "🆘 " + [m.from.first_name, m.from.last_name].filter(Boolean).join(" ") + " كتب بالكروب: «" + t.slice(0, 200) + "»\nرديت عليه بجدية وانطيته أرقام الطوارئ. يفيد تحچي وياه على الخاص بهدوء." });
+  await mirror(m, t, CRISIS_TEXT);
+  return true;
+}
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
+  if (CRISIS.test(nrm(q))) return { text: CRISIS_TEXT, model: "fixed" };
   if (!GEMINI_KEY) return { error: "no key" };
   const contents = [...hist.flatMap((h) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: String(h.a).slice(0, 400) }] }]), { role: "user", parts: [{ text: (bot ? `رسالتك الي رد عليها: «${bot.slice(0, 500)}»\n\n` : "") + "رد الطالب: " + q.slice(0, 1200) }] }];
   const prev = String(hist[hist.length - 1]?.q || ""), sched = isSched(q) || (isSched(prev) && /وين|شنو|منو|ليش|شكد|؟|\?/.test(q));
@@ -1378,7 +1392,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);

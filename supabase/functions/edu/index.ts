@@ -1284,12 +1284,19 @@ function remAt(n: string, now = Date.now()): number {
 async function onRem(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const n = nrm(t).replace("بمرور ", "بعد "), isList = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:(?:ممكن )?(?:تنطيني |انطيني |دزلي )?(?:شنو |شوكت )?(?:هي )?(?:ال)?مواعيد(?:نا)?|(?:ممكن )?(?:تنطيني |انطيني |دزلي )?جدول (?:مواعيد )?(?:ال)?امتحانات|شنو (?:هي )?(?:ال)?(?:امتحانات|واجبات)(?: و(?:ال)?(?:امتحانات|واجبات))?)(?: كلها)?(?: القادمه| الجايه| الجاي| المطلوبه)?(?: كلها)? ?[؟?]?$/.test(n), isRem = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:بعد (?:نص |ربع )?(?:\d+ )?(?:دقيقه|دقايق|ساعه|ساعات|ساعتين) )?ذكرني(?: |$)/.test(n.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)));
-  if (!isList && !isRem) return false;
+  const mine = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:شنو )?تذكيراتي[؟?]?$/.test(n), drop = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:الغي|الغ|امسح|وقف) (?:كل )?(?:ال)?(?:تذكيراتي|تذكير(?:ي|ات)?)$/.test(n);
+  if (!isList && !isRem && !mine && !drop) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   let out: any;
-  if (isList) {
+  if (mine || drop) {
+    const { data } = await db.from("bot_drafts").select("id, body").eq("tg_id", m.from.id).like("id", "rem%");
+    const L = (data || []).sort((a: any, b: any) => a.body.at - b.body.at);
+    if (!L.length) out = await say("ما عندك تذكيرات 🌷");
+    else if (mine) out = await say("⏰ تذكيراتك:\n" + L.map((r: any) => "• " + bagh(new Date(r.body.at).toISOString()) + " — " + r.body.what).join("\n") + "\n\nتلغيها كلها بكتابة: الغي تذكيراتي");
+    else { if (!dry) await db.from("bot_drafts").delete().in("id", L.map((r: any) => r.id)); out = await say("انلغت تذكيراتك (" + L.length + ") 👍"); }
+  } else if (isList) {
     const { data } = await db.from("exams").select("title, exam_at, groups").eq("status", "approved").is("cancelled_at", null).gte("exam_at", new Date().toISOString()).order("exam_at").limit(8);
     const day = (ms: number) => Math.floor((ms + 3 * 3600e3) / 86400e3);
     out = await say((data || []).length ? "🗓️ المواعيد الجاية:\n\n" + data!.map((e: any) => { const d = day(Date.parse(e.exam_at)) - day(Date.now()); return "• " + e.title + (e.groups?.length === 1 ? " (" + e.groups[0] + ")" : "") + "\n  " + bagh(e.exam_at) + " — " + (d === 0 ? "اليوم" : d === 1 ? "باجر" : "باقي " + d + " أيام"); }).join("\n") : "ماكو مواعيد مسجلة حالياً 🌷");
@@ -1358,7 +1365,7 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
-  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
   if (picks.length >= 2) return done(await say("🎲 القرعة طلعت: " + picks[crypto.getRandomValues(new Uint32Array(1))[0] % picks.length]));
   if (missed) {
     if (!GEMINI_KEY) return false;

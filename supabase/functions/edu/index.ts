@@ -1585,12 +1585,23 @@ function raceAsk(t: string): { total: number; kind: string } | "tf" | null {
   if (/^(?:عواصم|عاصمه)$/.test(n)) return { total: 1, kind: "عواصم" };
   return /^صح (?:لو|او) خطا?$/.test(n) ? "tf" : null;
 }
+const raceRankAsk = (t: string) => /^(?:ترتيب (?:ال)?(?:نقاط|فعاليه|فعاليات|مسابقه)|(?:ال)?نقاط|نقاطي)[؟?]?$/.test(nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, ""));
+function raceRank(games: Race[]): string {
+  const all: Record<string, { name: string; n: number }> = {};
+  for (const g of games) for (const [u, x] of Object.entries(g.score || {})) all[u] = { name: x.name, n: (all[u]?.n || 0) + x.n };
+  const top = Object.values(all).sort((a, b) => b.n - a.n).slice(0, 10);
+  return top.length ? "🏆 ترتيب النقاط (آخر ٣٠ يوم)\n\n" + top.map((x, i) => (["🥇", "🥈", "🥉"][i] || i + 1 + ".") + " " + x.name + ": " + x.n).join("\n") : "بعد محد جاب نقطة. اكتبوا «فعالية» ونبدي 😄";
+}
 async function onRace(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.length > 40 || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
-  const ask = raceAsk(t);
+  const ask = raceAsk(t), rank = raceRankAsk(t);
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  if (rank) {
+    if (await claim("game_at", 15)) { const { data } = await db.from("bot_drafts").select("body").like("id", "rac%").gte("created_at", new Date(Date.now() - 30 * 86400e3).toISOString()).limit(1000); await say(raceRank((data || []).map((r: any) => r.body as Race))); }
+    return true;
+  }
   if (ask === "tf") { if (await claim("game_at", 15)) { const q = TRUEF[rndN(TRUEF.length)]; await tgApi("sendPoll", { chat_id: m.chat.id, question: "❓ صح لو خطأ: " + q[0], options: [{ text: "صح ✅" }, { text: "خطأ ❌" }], type: "quiz", correct_option_ids: [q[1] ? 0 : 1], is_anonymous: false }); } return true; }
   const { data: cur } = await db.from("bot_drafts").select("id, body").like("id", "rac%").gte("created_at", new Date(Date.now() - 20 * 60e3).toISOString()).is("body->>done", null).order("created_at", { ascending: false }).limit(1);
   const open = cur?.[0];
@@ -1616,6 +1627,7 @@ function raceSim() {
   log.push({ wrong: raceStep(g, 1, "لاعب1", "ما ادري") });
   log.push({ right: raceStep(g, 1, "لاعب1", g.a) }); log.push({ skip: raceStep(g, 2, "لاعب2", "تخطي") }); log.push({ last: raceStep(g, 2, "لاعب2", " " + g.a + " ") });
   log.push({ ask: ["فعالية", "يلا فعاليه", "مبعثرة", "حساب", "عواصم", "صح لو خطأ", "لو خيروك", "حسابي ضاع"].map((x) => [x, raceAsk(x)]) });
+  log.push({ rank: raceRank([g, g]), isRank: ["النقاط", "يا بوصلة ترتيب النقاط؟", "ترتيب اللعبة", "نقاط الضعف"].map((x) => [x, raceRankAsk(x)]) });
   return log;
 }
 async function onGame(m: any, t: string, dry = false): Promise<any> {
@@ -1638,7 +1650,7 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — اكتب: الدخيل (لثلاثة وفوگ)\n• مافيا أو الذيب — أدوار سرية (لأربعة وفوگ)\n• فعالية — مسابقة ٥ أسئلة وبيها فائز\n• مبعثرة / حساب / ايموجي / عواصم — أسرع واحد يفوز\n• صح لو خطأ\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — اكتب: الدخيل (لثلاثة وفوگ)\n• مافيا أو الذيب — أدوار سرية (لأربعة وفوگ)\n• فعالية — مسابقة ٥ أسئلة وبيها فائز\n• مبعثرة / حساب / ايموجي / عواصم — أسرع واحد يفوز\n• صح لو خطأ\n• النقاط — ترتيب الفائزين\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);

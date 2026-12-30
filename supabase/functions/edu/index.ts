@@ -1239,7 +1239,7 @@ async function onTask(m: any, t: string, dry = false): Promise<any> {
   if (pg !== String(m.chat.id)) return false;
   const who = dry ? { admin: true, grp: "A", name: "مشرف" } : await tomWho(m.from.id); if (!who.admin) return false;
   const all = pend ? pend.body.task + "\n" + t : t, lab = /عملي|لاب|مختبر|معمل/.test(nrm(all));
-  const d = await draftAdd("ضيف " + all + (lab && who.grp && !/(?:كروب|مجموعه) ?[ab]|\b[AB]\b/i.test(all) ? " لكروب " + who.grp : ""));
+  const d = await draftAdd("ضيف " + nrm(all).match(TASK_WORD)![0] + ": " + all + (lab && who.grp && !/(?:كروب|مجموعه) ?[ab]|\b[AB]\b/i.test(all) ? " لكروب " + who.grp : ""));
   if (d.none || d.body?.kind === "announcement") return dry ? { skip: d.none ? "none" : "announcement" } : false;
   const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const b: any = d.body, miss = !b ? (/اليوم والساعة/.test(d.ask || "") ? "اليوم والساعة" : /الساعة غير/.test(d.ask || "") ? "الساعة" : /اليوم غير/.test(d.ask || "") ? "اليوم" : "اليوم والساعة") : !b.subject_id ? "المادة" : "";
@@ -1258,6 +1258,61 @@ async function onTask(m: any, t: string, dry = false): Promise<any> {
   await say(e ? "ما انضاف: " + e : "✅ رفعته بالمواعيد وينزل الإعلان خلال دقيقة\n\n" + tomCard(b));
   if (!e) for (const o of await ownerIds()) if (o !== Number(m.from.id)) await tgApi("sendMessage", { chat_id: o, text: "رفعت موعد من كلام " + (who.name || "مشرف") + " بالكروب:\n\n" + tomCard(b) + "\n\nإذا غلط الغيه من التطبيق." });
   return true;
+}
+// ===== «ذكرني» (لمدة أقل من يوم) و«المواعيد» مع العد التنازلي. بدون Gemini =====
+function remAt(n: string, now = Date.now()): number {
+  const x = n.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
+  if (/بعد نص ساعه/.test(x)) return now + 30 * 60e3;
+  if (/بعد ربع ساعه/.test(x)) return now + 15 * 60e3;
+  if (/بعد ساعتين/.test(x)) return now + 2 * 3600e3;
+  const r = /بعد (?:(\d{1,3}) ?)?(دقيقه|دقايق|دقائق|ساعه|ساعات)/.exec(x);
+  if (r) return now + Number(r[1] || 1) * (r[2][0] === "د" ? 60e3 : 3600e3);
+  const a = /(?:الساعه|ساعه|بالساعه) (\d{1,2})(?:[:.](\d\d))?( ونص| وربع)?/.exec(x); if (!a) return 0;
+  let h = Number(a[1]); const min = a[2] ? Number(a[2]) : a[3] === " ونص" ? 30 : a[3] ? 15 : 0;
+  if (h > 23 || min > 59) return 0;
+  const am = /الصبح|صباح|الفجر/.test(x), pm = /بالليل|الليل|العصر|المغرب|مساء|الظهر/.test(x);
+  if (h < 12 && (pm || (!am && h < 8))) h += 12;
+  const local = new Date(now + 3 * 3600e3), at = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, min) - 3 * 3600e3;
+  if (/باجر|بكره|غدا/.test(x)) return at + 86400e3;
+  if (at > now) return at;
+  return !am && !pm && h < 12 && at + 12 * 3600e3 > now ? at + 12 * 3600e3 : at + 86400e3;
+}
+async function onRem(m: any, t: string, dry = false): Promise<any> {
+  if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
+  const n = nrm(t), isList = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:شنو |شوكت )?(?:ال)?مواعيد(?:نا)?(?: القادمه| الجايه)?[؟?]?$/.test(n), isRem = /^(?:(?:يا )?(?:بوت|بوصله) )?ذكرني(?: |$)/.test(n);
+  if (!isList && !isRem) return false;
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  if (pg !== String(m.chat.id)) return false;
+  const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  let out: any;
+  if (isList) {
+    const { data } = await db.from("exams").select("title, exam_at, groups").eq("status", "approved").is("cancelled_at", null).gte("exam_at", new Date().toISOString()).order("exam_at").limit(8);
+    const day = (ms: number) => Math.floor((ms + 3 * 3600e3) / 86400e3);
+    out = await say((data || []).length ? "🗓️ المواعيد الجاية:\n\n" + data!.map((e: any) => { const d = day(Date.parse(e.exam_at)) - day(Date.now()); return "• " + e.title + (e.groups?.length === 1 ? " (" + e.groups[0] + ")" : "") + "\n  " + bagh(e.exam_at) + " — " + (d === 0 ? "اليوم" : d === 1 ? "باجر" : "باقي " + d + " أيام"); }).join("\n") : "ماكو مواعيد مسجلة حالياً 🌷");
+  } else {
+    const at = remAt(n);
+    if (!at || at - Date.now() > 23 * 3600e3) out = await say("اكتبها هيج: ذكرني بعد 20 دقيقة أسلم الواجب، أو: ذكرني باجر الساعة 8 أجيب الملزمة (أكثر شي ليوم واحد)");
+    else {
+      const what = t.replace(/^.*?ذكرني\s*/, "").slice(0, 300);
+      if (!dry) {
+        const { count } = await db.from("bot_drafts").select("id", { count: "exact", head: true }).eq("tg_id", m.from.id).like("id", "rem%");
+        if ((count || 0) >= 3) { await say("عندك ٣ تذكيرات بعدها ما خلصت، انتظر وحدة منهن"); return true; }
+        const { error } = await db.from("bot_drafts").insert({ id: "rem" + b64u(crypto.getRandomValues(new Uint8Array(12))), tg_id: m.from.id, body: { at, chat: m.chat.id, msg: m.message_id, name: String(m.from.first_name || "").slice(0, 40), what } });
+        if (error) { console.error("edu rem", error.message); return false; }
+      }
+      out = await say("تمام، أذكرك " + bagh(new Date(at).toISOString()) + " ⏰");
+    }
+  }
+  return dry ? out : true;
+}
+async function fireRems() {
+  const { data } = await db.from("bot_drafts").select("id, tg_id, body").like("id", "rem%");
+  for (const r of data || []) {
+    const b: any = r.body; if (!(b?.at <= Date.now())) continue;
+    if (!(await db.from("bot_drafts").delete().eq("id", r.id).select("id")).data?.length) continue; // الحذف يحجزه
+    const d: any = await tgApi("sendMessage", { chat_id: b.chat, text: "⏰ " + (b.name || "") + " تذكيرك: " + (b.what || ""), reply_parameters: { message_id: b.msg, allow_sending_without_reply: true } });
+    if (!d?.ok) console.error("edu rem", d?.description);
+  }
 }
 async function onTomReply(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
@@ -1434,7 +1489,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -1537,6 +1592,7 @@ Deno.serve(async (req) => {
     if (body.action === "report") return json(await report());
     if (body.action === "chat_test" && body.sim) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value, m = { chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, t = String(body.sim); return json({ react: await onReact(m, t, true), nudge: (await onNudge(m, t, true)) || null }); }
     if (body.action === "chat_test" && body.task) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ task: await onTask({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.task), true) }); }
+    if (body.action === "chat_test" && body.rem) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ rem: await onRem({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.rem), true) }); }
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
     if (body.action === "chat_test" && body.tom) return json(await draftAdd("ضيف " + String(body.tom))); // فحص فهم الرد بدون نشر
@@ -1560,7 +1616,7 @@ Deno.serve(async (req) => {
     if (body.action === "review") return json({ text: await selfReview() });
     if (body.action === "archive_examples") return json(await archiveExamples());
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
-    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(digest().catch((e) => console.error("edu digest", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
+    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(fireRems().catch((e) => console.error("edu rem", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(digest().catch((e) => console.error("edu digest", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });
   }
   if (body.action === "map_get") return json({ ok: true, ov: await mapGet() });

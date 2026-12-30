@@ -1614,11 +1614,21 @@ const DKH: Record<string, string[]> = {
   "تكنولوجيا": ["الموبايل", "الحاسبة", "الشاحن", "السماعة", "الكاميرا", "الإنترنت", "الكيبورد", "كلمة المرور", "الشاشة", "الباوربانك"],
   "حيوانات": ["الجمل", "البزون", "الديك", "الحوت", "الزرافة", "السلحفاة", "النحلة", "الصقر", "الخروف", "القرد"],
 };
-type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; n: number };
+type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; stop?: number[]; n: number };
 const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const DKQ = ["وين تلگاه عادةً؟", "شوكت آخر مرة شفته؟", "تحبه لو لا؟ وليش؟", "كبير لو زغير؟", "تحتاجه كل يوم؟", "شنو أول شي يجي ببالك من تسمع بيه؟", "إله صوت أو ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك لو يأذيك؟", "بيا وقت يكون أكثر شي؟", "شنو لونه عادةً؟", "تخاف منه لو عادي؟"];
+function stopVote(g: { stop?: number[] }, uid: number, ids: number[]) {
+  g.stop = [...new Set([...(g.stop || []), uid])].filter((x) => ids.includes(x));
+  return { count: g.stop.length, need: Math.floor(ids.length / 2) + 1 };
+}
+const stopLabel = (stop: number[] | undefined, total: number) => "✖️ إلغاء اللعبة بالتصويت" + (stop?.length ? " (" + stop.length + "/" + (Math.floor(total / 2) + 1) + ")" : "");
 function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string; entities?: any[] } {
+  const v = dkhFace(g, id);
+  if (g.phase === "talk" || g.phase === "vote" || g.phase === "guess") v.kb = [...v.kb, [{ text: stopLabel(g.stop, g.p.length), callback_data: "bra:c:" + id }]];
+  return v;
+}
+function dkhFace(g: Dkh, id: string): { text: string; kb: any[][]; end?: string; entities?: any[] } {
   const names = g.p.map((x) => "• " + x.name).join("\n"), b = (text: string, act: string) => ({ text, callback_data: "bra:" + act + ":" + id });
   if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
   if (g.phase === "talk") {
@@ -1634,7 +1644,7 @@ function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
   return { text: "", kb: [] };
 }
 // خطوة وحدة: ترجع رسالة التنبيه للضاغط، وتغير الحالة إذا لازم
-function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss: boolean): { toast?: string; changed?: boolean; end?: string } {
+function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss: boolean): { toast?: string; changed?: boolean; end?: string; quiet?: boolean } {
   const me = g.p.findIndex((x) => x.id === uid), lead = uid === g.by || boss;
   const finish = (won: boolean, why: string) => { g.phase = "done"; return { changed: true, end: "🏁 " + why + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\n" + (won ? "فاز الدخيل 😎" : "فازوا أهل السالفة 👏") + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; };
   const tally = () => { const c = g.p.map((_, k) => Object.values(g.votes || {}).filter((v) => v === k).length), top = Math.max(...c), win = c.indexOf(top);
@@ -1646,6 +1656,9 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (act === "go") { if (g.phase === "join") shuffle(g.p); if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; if (g.p.length < 3) return { toast: "لازم ٣ لاعبين على الأقل" };
     const cats = Object.keys(DKH); g.cat = cats[rndN(cats.length)]; g.word = DKH[g.cat][rndN(DKH[g.cat].length)]; g.out = rndN(g.p.length); g.phase = "talk"; g.votes = {}; g.q = 0; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
+  if (act === "c") { const r = stopVote(g, uid, g.p.map((x) => x.id));
+    if (r.count < r.need) return { changed: true, quiet: true, toast: "صوتك للإلغاء انسجل (" + r.count + " من " + r.need + ")" };
+    const was = g.phase; g.phase = "done"; return { changed: true, end: "✖️ انلغت اللعبة بتصويت اللاعبين" + (was === "join" ? "" : "\n\nالدخيل چان: " + g.p[g.out!].name + "\nالسالفة: " + g.word) + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; }
   if (act === "me") return { toast: g.phase === "join" ? "لسه ما بدت" : me === g.out ? "🤫 انت الدخيل!\nما تعرف الكلمة، بس نوعها: " + g.cat + ".\nاسأل وجاوب كأنك تعرفها." : "✅ انت مو الدخيل.\nالكلمة: " + g.word + " (" + g.cat + ").\nلا تگول اسمها!" };
   if (act === "k") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
     if (q >= L) return {};
@@ -1689,7 +1702,15 @@ async function onDakhil(m: any, t: string) {
   if (!ask) return true; // سوالف اللاعبين رداً على رسالة اللعبة: الذكاء ما يتدخل
   const { data: open } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).neq("body->>phase", "done").order("created_at", { ascending: false }).limit(1);
   if (ask === "new") {
-    if (open?.length) { const g = open[0].body as Dkh; if (!g.p.some((x) => x.id === m.from.id) && !(await ownerIds()).includes(Number(m.from.id))) return false; await db.from("bot_drafts").update({ body: { ...g, phase: "done" } }).eq("id", open[0].id); }
+    if (open?.length) { const g = open[0].body as Dkh; const boss = (await ownerIds()).includes(Number(m.from.id)), playing = g.p.some((x) => x.id === m.from.id);
+      if (!playing && !boss) return false;
+      if (g.phase !== "join" && !boss && m.from.id !== g.by) {
+        const was = g.n, out = dkhStep(g, "c", m.from.id, "", -1, false); g.n = was + 1;
+        await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was));
+        await tgApi("sendMessage", { chat_id: m.chat.id, text: out.end || "✖️ إلغاء اللعبة يحتاج تصويت " + (Math.floor(g.p.length / 2) + 1) + " لاعبين. اضغطوا الزر:", ...(out.end ? {} : { reply_markup: { inline_keyboard: [[{ text: stopLabel(g.stop, g.p.length), callback_data: "bra:c:" + open[0].id }]] } }) });
+        return true;
+      }
+      await db.from("bot_drafts").update({ body: { ...g, phase: "done" } }).eq("id", open[0].id); }
   } else if (open?.length) {
     const g = open[0].body as Dkh, was = g.n;
     if (g.phase === "join" && dkhStep(g, "j", m.from.id, String(m.from.first_name || ""), 0, false).changed) { g.n = was + 1; await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was)); }
@@ -1715,6 +1736,7 @@ async function onDakhilBtn(cq: any, act: string, id: string, i: number) {
     if (!(await db.from("bot_drafts").update({ body: g }).eq("id", id).eq("body->>n", String(was)).select("id")).data?.length) continue;
     await answer(out.toast);
     const v = out.end ? { text: out.end, kb: [] as any[][] } : dkhView(g, id), msg = cq.message;
+    if (out.quiet) { if (msg) await tgApi("editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: v.kb } }); return; }
     if (msg) { await tgApi("editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } }); const d: any = await tgApi("sendMessage", { chat_id: msg.chat.id, text: v.text, ...((v as any).entities ? { entities: (v as any).entities } : {}), reply_markup: { inline_keyboard: v.kb } }); if (!d?.ok) console.error("edu dkh", d?.description); }
     return;
   }
@@ -1730,6 +1752,8 @@ function dkhSim() {
   const h: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 3, votes: {}, q: 0, n: 0 };
   const kick = (uid: number) => { const o = dkhStep(h, "k", uid, "x", -1, false); log.push({ act: "k", uid, toast: o.toast, left: h.p.map((x) => x.id), out: h.p[h.out!]?.id, q: h.q, phase: h.phase, end: o.end }); };
   kick(3); kick(1); kick(1);
+  const c: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 1, votes: {}, q: 0, n: 0 };
+  for (const u of [2, 2, 9, 3, 4]) { const o = dkhStep(c, "c", u, "x", -1, false); log.push({ act: "c", uid: u, toast: o.toast, phase: c.phase, end: o.end }); }
   return log;
 }
 async function onTomReply(m: any, t: string) {
@@ -1980,7 +2004,7 @@ async function onUpdate(u: any) {
   const cq = u?.callback_query; if (!cq) return;
   const tom = /^tom:(y|n|ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (tom) { try { await onTomBtn(cq, tom[1], tom[2]); } catch (e) { console.error("edu tom", String(e)); } return; }
   const ad = /^add:(ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (ad) { try { await onAddBtn(cq, ad[1] === "ok", ad[2]); } catch (e) { console.error("edu add", String(e)); } return; }
-  const dk = /^bra:(j|go|x|me|vo|v|end|g|nx|k):(bra[\w-]{12})(?::(\d{1,2}))?$/.exec(String(cq.data || "")); if (dk) { try { await onDakhilBtn(cq, dk[1], dk[2], dk[3] === undefined ? -1 : Number(dk[3])); } catch (e) { console.error("edu dkh", String(e)); } return; }
+  const dk = /^bra:(j|go|x|me|vo|v|end|g|nx|k|c):(bra[\w-]{12})(?::(\d{1,2}))?$/.exec(String(cq.data || "")); if (dk) { try { await onDakhilBtn(cq, dk[1], dk[2], dk[3] === undefined ? -1 : Number(dk[3])); } catch (e) { console.error("edu dkh", String(e)); } return; }
   const lc = /^lec:([0-9a-f-]{36})$/.exec(String(cq.data || "")); if (lc) { try { await onLecBtn(cq, lc[1]); } catch (e) { console.error("edu lec", String(e)); } return; }
   const m = /^edu:(yes|notyet|wrong)$/.exec(String(cq.data || ""));
   if (!m) { await tgApi("answerCallbackQuery", { callback_query_id: cq.id }); return; }

@@ -2306,7 +2306,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.race) return json({ race: raceSim() });
     if (body.action === "chat_test" && body.dusk) {
       const g: Maf = { chat: 0, by: 1, w: true, p: [1, 2, 3, 4, 5].map((x) => ({ id: x, name: "لاعب" + x, role: x === 1 ? "m" : "c" })), phase: "day", day: 1, votes: {}, n: 0 };
-      let out: any = {}; for (const [u, v] of [[1, 2], [2, 3], [3, 2], [4, 2], [5, 1]]) out = mafStep(g, "a", u, "", v, false);
+      let out: any = {}; for (const [u, v] of [[1, 1], [2, 2], [3, 1], [4, 1], [5, 0]]) out = mafStep(g, "a", u, "", v, false);
       return json({ dusk: mafView(g, "x").text, toast: out.toast });
     }
     if (body.action === "chat_test" && body.wolf) return json({ wolf: mafSim(true), ask: ["الذيب", "نلعب ذيب احسن", "ذيب يلا", "بوت الذيب", "الذيب ليش ميرد", "من يسمع بالذيب", "عفية ذيب"].map((x) => [x, wolfAsk(x)]) });

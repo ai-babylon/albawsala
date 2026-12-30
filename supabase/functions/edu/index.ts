@@ -2339,6 +2339,13 @@ Deno.serve(async (req) => {
     if (body.action === "maf_tick") return json({ ran: await mafTick() });
     if (body.action === "chat_test" && body.safe) return json({ safe: (body.safe as string[]).map((x) => [x, hideUsers(String(x)), asksSecret(String(x))]) });
     if (body.action === "chat_test" && body.order) { SLOW.set("x-test-a", Date.now() + 6e4); const one = gemOrder(["x-test-a", "x-test-b"]), none = gemOrder(["x-test-a"]); SLOW.delete("x-test-a"); return json({ order: { one, none }, ...(await gem("رد بكلمة وحدة", [{ role: "user", parts: [{ text: "هلو" }] }], { temp: 0, max: 50 })) }); }
+    if (body.action === "chat_test" && body.probe) {
+      const base = "https://generativelanguage.googleapis.com/v1beta/models", h = { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY };
+      const all: any = await (await fetch(base + "?pageSize=200", { headers: h })).json().catch(() => null);
+      const names: string[] = (all?.models || []).filter((m: any) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m: any) => String(m.name).replace("models/", "")).filter((n: string) => /flash|gemma/.test(n) && !/image|tts|audio|live|embed|computer|robot/.test(n));
+      const probe = await Promise.all(names.slice(0, 30).map(async (n) => { try { const r = await fetch(base + "/" + n + ":generateContent", { method: "POST", signal: AbortSignal.timeout(20000), headers: h, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "رد بالعراقي بكلمة وحدة: هلو" }] }], generationConfig: { maxOutputTokens: 200 } }) }); const j: any = await r.json().catch(() => null); return [n, r.status, String(j?.candidates?.[0]?.content?.parts?.filter((p: any) => !p.thought).map((p: any) => p.text || "").join("") || "").slice(0, 30)]; } catch (e) { return [n, 0, String(e).slice(0, 30)]; } }));
+      return json({ probe });
+    }
     if (body.action === "chat_test" && body.race) return json({ race: raceSim(), terms: await termBank(5), ask: ["تحدي المصطلحات", "المصطلحات", "مصطلح"].map((x) => [x, raceAsk(x)]) });
     if (body.action === "chat_test" && body.dusk) {
       const g: Maf = { chat: 0, by: 1, w: true, p: [1, 2, 3, 4, 5].map((x) => ({ id: x, name: "لاعب" + x, role: x === 1 ? "m" : "c" })), phase: "day", day: 1, votes: {}, n: 0 };

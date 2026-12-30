@@ -1634,7 +1634,7 @@ function dkhFace(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
   if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
   if (g.phase === "talk") {
     const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n«شوف دوري» تگلك إذا انت الدخيل لو لا\n\n";
-    if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
+    if (q >= L) return { text: "✅ كل واحد سأل.\n\nاضغطوا «نصوت» وصوتوا على الدخيل.\n(دورة أسئلة ثانية بس صاحب اللعبة يبديها)", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
     const A = g.p[q], B = g.p[(q + 1) % L];
     const view = { text: intro + (g.left ? "🚪 طلع " + g.left + ". إذا بعدك موجود اكتب: رجعوني\n\n" : "") + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n🎤 يسأل: " + A.name + "\n🙋 يجاوب: " + B.name + "\n\nيا " + A.name + " انت اسأل، ويا " + B.name + " انت جاوب بس: نعم أو لا.\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nاسأل هنا بالكروب وبدون اسم الكلمة. بعد ما يجاوبك اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("🚪 طلّعه (مو موجود)", "k")], [b("👁️ شوف دوري", "me")]] };
     const after = (k: string) => view.text.indexOf(k) + k.length, tag = (off: number, x: { id: number; name: string }) => ({ type: "text_mention", offset: off, length: x.name.length, user: { id: x.id } });
@@ -1671,6 +1671,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
     g.left = gone; return { changed: true, toast: "طلع " + gone }; }
   if (act === "nx") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
     if (q < L && me !== q) return { toast: "بس " + g.p[q].name + " (الي يسأل) يضغط «كملت»" };
+    if (q >= L && !lead) return { toast: "دورة ثانية يبديها صاحب اللعبة. للتصويت اضغط «نصوت»" };
     g.q = q >= L ? 0 : q + 1; delete g.left; return { changed: true }; }
   if (act === "vo") { if (g.phase !== "talk") return {}; if ((g.q || 0) < g.p.length && !lead) return { toast: "أول كل واحد يسأل، بعدين نصوت" }; g.phase = "vote"; return { changed: true }; }
   if (act === "v") { if (g.phase !== "vote") return {}; if (i === me) return { toast: "ما تصوت على نفسك 😄" }; if (!(i >= 0 && i < g.p.length)) return {}; if (String(uid) in g.votes!) return { toast: "صوتت قبل" }; g.votes![String(uid)] = i;

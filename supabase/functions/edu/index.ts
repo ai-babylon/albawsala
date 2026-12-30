@@ -1352,12 +1352,14 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   const rep = !!m.reply_to_message && /^(?:بلغ|بلّغ)(?: (?:حسين|المشرف|المالك))?$/.test(bare);
   const help = /^(?:الأوامر|الاوامر|اوامر البوت)$/.test(bare) || (bare !== t.trim() && /^(?:شتكدر تسوي|شنو تكدر تسوي|شنو اوامرك|ساعدني بالاوامر)[؟?]?$/.test(nrm(bare)));
   const missed = /^(?:شنو فاتني|شنو صار بالكروب|لخص(?:لي)? (?:ال)?(?:كروب|سوالف))[؟?]?$/.test(nrm(bare));
-  if (!save && !del && !get && !list && !rep && !help && !missed) return false;
+  const pickM = /^(?:قرعة|قرعه|اختار(?:لنا|لي)?)\s*:\s*([\s\S]{3,300})$/.exec(bare), picks = pickM ? pickM[1].split(/[،,\n]+| لو /).map((x) => x.trim()).filter(Boolean) : [];
+  if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
-  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (picks.length >= 2) return done(await say("🎲 القرعة طلعت: " + picks[crypto.getRandomValues(new Uint32Array(1))[0] % picks.length]));
   if (missed) {
     if (!GEMINI_KEY) return false;
     if (!dry && !(await claim("missed_at", 30 * 60))) return done(await say("لخصتها قبل شوية، اصعد بالكروب وتلگاها 👆"));

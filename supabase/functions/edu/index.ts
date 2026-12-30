@@ -1351,6 +1351,23 @@ async function onQuiz(m: any, t: string, dry = false): Promise<any> {
   return true;
 }
 // ===== ملاحظات محفوظة (المشرفين يحفظون، الكل يقرا) و«بلغ» المالك عن رسالة =====
+// جدول الحقيقة: محلل صغير بدون eval. الأولوية: NOT ثم AND ثم XOR ثم OR ثم -> ثم <->
+function truthTable(src: string): string {
+  const tok = src.toUpperCase().replace(/↔|<->|<=>/g, " = ").replace(/→|->|=>/g, " > ").replace(/∧|&&?|\bAND\b/g, " * ").replace(/∨|\|\|?|\bOR\b/g, " + ").replace(/¬|~|!|\bNOT\b/g, " ! ").replace(/⊕|\^|\bXOR\b/g, " ^ ").match(/[A-Z]|[()=>*+!^]|\S/g) || [];
+  const vars = [...new Set(tok.filter((x) => /^[A-Z]$/.test(x)))].sort();
+  if (!vars.length || vars.length > 4 || tok.length > 60) return "";
+  let i = 0, bad = false, env: Record<string, boolean> = {};
+  const atom = (): boolean => { const x = tok[i++]; if (x === "!") return !atom(); if (x === "(") { const v = iff(); if (tok[i++] !== ")") bad = true; return v; } if (x && x in env) return env[x]; bad = true; return false; };
+  const bin = (next: () => boolean, op: string, f: (a: boolean, b: boolean) => boolean) => (): boolean => { let v = next(); while (tok[i] === op) { i++; v = f(v, next()); } return v; };
+  const and = bin(atom, "*", (a, b) => a && b), xor = bin(and, "^", (a, b) => a !== b), or = bin(xor, "+", (a, b) => a || b), imp = bin(or, ">", (a, b) => !a || b), iff: () => boolean = bin(imp, "=", (a, b) => a === b);
+  const rows: string[] = [];
+  for (let r = 0; r < 1 << vars.length; r++) {
+    env = Object.fromEntries(vars.map((v, k) => [v, !!(r & (1 << (vars.length - 1 - k)))])); i = 0;
+    const out = iff(); if (bad || i !== tok.length) return "";
+    rows.push(vars.map((v) => (env[v] ? 1 : 0)).join(" ") + " | " + (out ? 1 : 0));
+  }
+  return vars.join(" ") + " | F\n" + rows.join("\n");
+}
 async function onNote(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const bare = t.trim().replace(/^(?:يا )?(?:بوت|بوصلة|بوصله)[ ،,]+/, "");
@@ -1362,12 +1379,14 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   const pickM = /^(?:قرعة|قرعه|اختار(?:لنا|لي)?)\s*:\s*([\s\S]{3,300})$/.exec(bare), picks = pickM ? pickM[1].split(/[،,\n]+| لو /).map((x) => x.trim()).filter(Boolean) : [];
   const BASE: Record<string, number> = { "ثنائي": 2, "ثماني": 8, "عشري": 10, "ست عشري": 16, "سداسي عشر": 16, "هكس": 16 }, B = "(ثنائي|ثماني|ست عشري|سداسي عشر|هكس|عشري)";
   const cv = new RegExp("^حول ([0-9a-f]{1,32})(?: من " + B + ")?(?: (?:الى |الي |ل)?(?:ال)?" + B + ")$", "i").exec(nrm(bare).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/(?<= )(?:الى|ل)ى? /, "الى ").replace(/سادس عشر|السادس عشري/, "ست عشري"));
-  if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2 && !cv) return false;
+  const tt = /^جدول (?:ال)?(?:حقيقة|حقيقه|صدق)\s*:?\s+([\s\S]{1,80})$/.exec(bare);
+  if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2 && !cv && !tt) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
-  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (tt) { const out = truthTable(tt[1]); return done(await say(out ? "🧮 " + tt[1].trim() + "\n\n" + out : "اكتبها هيج (لحد ٤ متغيرات): جدول الحقيقة A AND (B OR NOT C)")); }
   if (cv) {
     const num = cv[1].toLowerCase(), from = cv[2] ? BASE[cv[2]] : 10, to = BASE[cv[3]];
     const ok = [...num].every((c) => "0123456789abcdef".indexOf(c) < from);

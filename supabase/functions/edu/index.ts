@@ -1034,17 +1034,20 @@ function fixDay(x: string, now = Date.now()) {
 }
 // الموديل الأقوى أول للأسئلة والشرح، والخفيف احتياط إذا خلص حده المجاني أو تأخر
 const STRONG = ["gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"];
+// الأقوى إذا تأخر أو انشغل نتخطاه 5 دقايق، حتى ما ينتظر الطالب على الفاضي
+const SLOW = new Map<string, number>();
 async function gem(sys: string, contents: any[], o: { temp: number; max: number; json?: boolean; models?: string[]; wait?: number }, clean: (x: string) => string = (x) => x.trim()): Promise<{ text?: string; error?: string; model?: string }> {
   let error = ""; if (!GEMINI_KEY) return { error: "no key" };
   for (const model of o.models || ["gemini-flash-lite-latest", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.8-flash"]) { // السريع أول: 3.8 المجاني يتأخر أكثر من 12 ثانية
+    if (!model.includes("lite") && Date.now() < (SLOW.get(model) || 0)) continue;
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(o.wait || (model.includes("lite") ? 12000 : 22000)), headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: o.temp, maxOutputTokens: o.max, ...(o.json ? { responseMimeType: "application/json" } : {}), ...(model.includes("lite") ? {} : { thinkingConfig: { thinkingLevel: "low" } }) } }) });
       const j: any = await r.json().catch(() => null);
-      if (!r.ok) { error = `${model} ${r.status}`; console.error("edu chat", error); continue; }
+      if (!r.ok) { error = `${model} ${r.status}`; console.error("edu chat", error); if (r.status === 429 || r.status === 503) SLOW.set(model, Date.now() + 5 * 60e3); continue; }
       const c = j?.candidates?.[0]; if (c?.finishReason && c.finishReason !== "STOP") { error = String(c.finishReason); continue; }
       const text = clean((c?.content?.parts || []).map((p: any) => p.text || "").join("")); if (text) return { text, model }; error = "empty";
-    } catch (e) { error = String(e).slice(0, 80); console.error("edu chat", model, error); }
+    } catch (e) { error = String(e).slice(0, 80); console.error("edu chat", model, error); if (error.includes("Timeout")) SLOW.set(model, Date.now() + 5 * 60e3); }
   }
   return { error };
 }

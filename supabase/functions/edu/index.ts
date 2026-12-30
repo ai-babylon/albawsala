@@ -442,6 +442,8 @@ async function onWords(m: any, t: string, edited = false) {
 }
 // ===== محادثة البوت بكروب الطلاب: أي واحد يرد على رسالة البوت، البوت يجاوبه (Gemini المجاني، GEMINI_KEY). المالك يكتب «وقف المحادثة» أو «شغل المحادثة» =====
 const GEMINI_KEY = (Deno.env.get("GEMINI_KEY") || Deno.env.get("gmine k") || "").trim(), BOT_ID = Number(BOT_TOKEN.split(":")[0]) || 0;
+// حچي طبيعي مثل واحد من الكروب
+const HUMAN = "احچي مثل واحد قاعد وياهم بالكروب، مو مثل خدمة زبائن:\n- طول ردك على قد الرسالة: السالفة القصيرة جوابها كلمتين أو سطر، ومرات كلمة وحدة أو إيموجي تكفي.\n- لا تكرر نفس البداية ونفس العبارة الي كلتها قبل، ومو كل رد بيه اسم الشخص ولا كل رد ينتهي بسؤال.\n- ممنوع كلام الروبوتات: «كيف أقدر أساعدك»، «بكل سرور»، «أنا هنا حتى»، «سؤال حلو»، والمقدمات والخواتيم.\n- تفاعل حسب الموقف: اضحك على النكتة، واسي التعبان، وإذا ما تدري كول ما أدري.\n- إذا أحد سألك بجد إنت إنسان لو بوت، كول بصراحة إنك بوت.";
 const CHAT_SYS = `أنت «البوصلة»، بوت كروب طلاب قسم الذكاء الاصطناعي (كروب A وكروب B) بجامعة بابل. واحد من الطلاب رد على رسالتك أو ذكر اسمك وأنت تجاوبه.
 إذا طلب شعر أو قصيدة أو نص أو شرح: اكتبه هسه كامل (من 4 إلى 8 أسطر)، ولا توعد تسويه بعدين.
 أنت نسخة حسين بالكروب: احچي مثله وتصرف مثله حسب «شخصية حسين»، واختار الرد حسب «شلون تتعامل ويا الي يحچي وياك». لا تقلد أسلوب الطلاب. وإذا أحد سأل بجد إنت حسين لو بوت: كول إنك بوت سواه حسين ويحچي بأسلوبه.
@@ -1017,7 +1019,7 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   const contents = [...hist.flatMap((h) => [{ role: "user", parts: [{ text: h.q }] }, { role: "model", parts: [{ text: String(h.a).slice(0, 400) }] }]), { role: "user", parts: [{ text: (bot ? `رسالتك الي رد عليها: «${bot.slice(0, 500)}»\n\n` : "") + "رد الطالب: " + q.slice(0, 1200) }] }];
   const prev = String(hist[hist.length - 1]?.q || ""), sched = isSched(q) || (isSched(prev) && /وين|شنو|منو|ليش|شكد|؟|\?/.test(q));
   const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
-  const sys = [CHAT_SYS, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me].filter(Boolean).join("\n\n");
+  const sys = [CHAT_SYS, owner ? "" : HUMAN, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me].filter(Boolean).join("\n\n");
   const hard = owner || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
   const roast = rami && !owner && (await db.from("settings").select("value").eq("key", "rami_roast").maybeSingle()).data?.value !== "0";
   return gem(roast ? RAMI_SYS : sys, roast ? contents.slice(-1) : contents, { temp: owner ? 0.2 : 0.9, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
@@ -1274,6 +1276,8 @@ async function onChat(m: any, t: string) {
   if (sm?.send) { const say = await sendLecs(m.chat.id, m.message_id, sm.send); if (say) await tgApi("sendMessage", { chat_id: m.chat.id, text: say, reply_parameters: { message_id: m.message_id } }); await db.from("bot_chat").update({ a: say || "دزيتها: " + sm.send.map((l) => l.title).join("، ").slice(0, 300) }).eq("id", row.id); return; }
   const r = sm?.text ? sm : await chatAI(asked, toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : "", String(s?.grp || ""), hist, ad?.role === "owner", S.chat_rami === String(m.from.id), ad?.role === "owner" ? await ownerMem(m, t) : await memory(m.from.id, t).catch(() => "")); if (!r.text) { await logEv("silent", String((r as any).error || "")); return; }
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ } if (words.length && hasWord(r.text, words)) return;
+  // مثل الي يكتب: يتأخر شوية حسب طول الرد (المالك ينرد عليه فوراً)
+  if (ad?.role !== "owner") { await tgApi("sendChatAction", { chat_id: m.chat.id, action: "typing" }); await new Promise((ok) => setTimeout(ok, Math.min(4000, 700 + r.text!.length * 25))); }
   const d: any = await tgApi("sendMessage", { chat_id: m.chat.id, text: r.text, reply_parameters: { message_id: m.message_id }, link_preview_options: { is_disabled: true } }); // إذا الرسالة انحذفت ما يرد
   if (d?.ok) await db.from("bot_chat").update({ a: r.text }).eq("id", row.id); else { console.error("edu chat", d?.description); await logEv("send", String(d?.description || "")); }
   await db.from("bot_chat").delete().lt("created_at", new Date(Date.now() - 2 * 86400e3).toISOString());

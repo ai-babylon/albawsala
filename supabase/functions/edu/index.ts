@@ -1397,13 +1397,15 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   const tt = /^جدول (?:ال)?(?:حقيقة|حقيقه|صدق)\s*:?\s+([\s\S]{1,80})$/.exec(bare);
   const ex = /^احسب\s*:?\s+([0-9٠-٩+\-*\/^().×÷ ]{2,80})$/.exec(bare);
   const term = /^مصطلح(?: (?:اليوم|عشوائي))?(?: (\S{3,20}))?$/.exec(bare);
-  if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2 && !cv && !tt && !ex && !term) return false;
+  const rules = /^(?:شنو )?(?:ال)?(?:قوانين|قوانين الكروب)[؟?]?$/.test(bare);
+  if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2 && !cv && !tt && !ex && !term && !rules) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const say = (text: string) => dry ? Promise.resolve(text) : tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = (x: any) => dry ? x : true;
-  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• مصطلح / مصطلح برمجة — مصطلح ومعناه\n• احسب (12+3)*4 — حاسبة\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• بومودورو — مؤقت دراسة 25 دقيقة\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
+  if (help) return done(await say("🧭 الي أكدر أسويه:\n\n• المواعيد — الامتحانات والواجبات الجاية\n• ذكرني بعد ساعة أدز التقرير — تذكير (لحد يوم)، وتذكيراتي / الغي تذكيراتي\n• اختبرنا رياضيات — سؤال من المحاضرات\n• دزلي محاضرة البرمجة — ملفات المحاضرات\n• شنو فاتني — ملخص المهم من الكروب\n• قرعة: اسم، اسم، اسم — أختار واحد عشوائي\n• مصطلح / مصطلح برمجة — مصطلح ومعناه\n• احسب (12+3)*4 — حاسبة\n• حول 25 ثنائي — تحويل أنظمة الأعداد\n• جدول الحقيقة A AND (B OR NOT C)\n• بومودورو — مؤقت دراسة 25 دقيقة\n• #الاسم أو الملاحظات — المحفوظات\n• رد على رسالة واكتب: بلغ — توصل للمشرف\n• القوانين — قوانين الكروب\n• وناديني «بوت» بأي سؤال دراسي 🌷\n\nللمشرفين: احفظ باسم ... : ... ، ومن تكولون عن واجب أو امتحان أرفعه بالمواعيد."));
   if (tt) { const out = truthTable(tt[1]); return done(await say(out ? "🧮 " + tt[1].trim() + "\n\n" + out : "اكتبها هيج (لحد ٤ متغيرات): جدول الحقيقة A AND (B OR NOT C)")); }
+  if (rules) return done(await say("📜 قوانين الكروب:\n\n• الاحترام بيناتنا أول شي\n• السب والفشار بين الطلاب بيه إنذار، وإذا تكرر كتم\n• الإساءة للعرض كتم مباشر\n• الكروب لطلاب A و B وممثلي الشعب\n\nإذا شفت شي مو زين، رد على الرسالة واكتب: بلغ 🌷"));
   if (term) {
     const w = term[1] ? nrm(term[1]).replace(/^(?:بال|ال)/, "") : "", L = (await lectures()).filter((l) => l.sum && (!w || nrm(l.subject + " " + l.title).includes(w)));
     if (!L.length) return false;

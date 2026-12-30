@@ -1880,14 +1880,6 @@ Deno.serve(async (req) => {
     if (body.action === "whinfo") { const r: any = await tgApi("getWebhookInfo", {}); const x = r?.result || {}; return json({ ok: !!r?.ok, url: x.url || "", pending: x.pending_update_count, last_error: x.last_error_message || "", allowed: x.allowed_updates || null }); }
     if (body.action === "setwh") { const r: any = await tgApi("setWebhook", { url: Deno.env.get("SUPABASE_URL") + "/functions/v1/edu", secret_token: s.value, allowed_updates: ["callback_query", "message", "edited_message"], drop_pending_updates: false }); return json({ ok: !!r?.ok, description: r?.description }); }
     if (body.action === "report") return json(await report());
-    if (body.action === "wipe_once") {
-      const chat = Number((await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value);
-      const p: any = await tgApi("sendMessage", { chat_id: chat, text: "…", disable_notification: true });
-      if (!p?.ok) return json({ error: p?.description });
-      const ids = Array.from({ length: 201 }, (_, i) => p.result.message_id - i).filter((i) => i > 0), res: any[] = [];
-      for (let i = 0; i < ids.length; i += 100) { const d: any = await tgApi("deleteMessages", { chat_id: chat, message_ids: ids.slice(i, i + 100) }); res.push(d?.ok || d?.description); }
-      return json({ top: p.result.message_id, res });
-    }
     if (body.action === "chat_test" && body.sim) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value, m = { chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, t = String(body.sim); return json({ react: await onReact(m, t, true), nudge: (await onNudge(m, t, true)) || null }); }
     if (body.action === "chat_test" && body.task) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ task: await onTask({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.task), true) }); }
     if (body.action === "chat_test" && body.rem) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ rem: await onRem({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.rem), true) }); }

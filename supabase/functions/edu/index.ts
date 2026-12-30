@@ -1617,7 +1617,7 @@ const DKH: Record<string, string[]> = {
 type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; stop?: number[]; n: number };
 const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const DKQ = ["وين تلگاه عادةً؟", "شوكت آخر مرة شفته؟", "تحبه لو لا؟ وليش؟", "كبير لو زغير؟", "تحتاجه كل يوم؟", "شنو أول شي يجي ببالك من تسمع بيه؟", "إله صوت أو ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك لو يأذيك؟", "بيا وقت يكون أكثر شي؟", "شنو لونه عادةً؟", "تخاف منه لو عادي؟"];
+const DKQ = ["تلگاه بالبيت؟", "شفته هالأسبوع؟", "تحبه؟", "هو أكبر من الإنسان؟", "تحتاجه كل يوم؟", "إله صوت؟", "إله ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك؟", "يكثر بالليل؟", "ينوكل؟", "تخاف منه؟"];
 function stopVote(g: { stop?: number[] }, uid: number, ids: number[]) {
   const off = !!g.stop?.includes(uid);
   g.stop = (off ? g.stop!.filter((x) => x !== uid) : [...(g.stop || []), uid]).filter((x) => ids.includes(x));
@@ -1636,7 +1636,7 @@ function dkhFace(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
     const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n«شوف دوري» تگلك إذا انت الدخيل لو لا\n\n";
     if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
     const A = g.p[q], B = g.p[(q + 1) % L];
-    const view = { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n🎤 يسأل: " + A.name + "\n🙋 يجاوب: " + B.name + "\n\nيا " + A.name + " انت اسأل، ويا " + B.name + " انت بس جاوب.\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nالسؤال هنا بالكروب وبدون اسم الكلمة. من يخلص السؤال وجوابه اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("🚪 طلّعه (مو موجود)", "k")], [b("👁️ شوف دوري", "me")]] };
+    const view = { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n🎤 يسأل: " + A.name + "\n🙋 يجاوب: " + B.name + "\n\nيا " + A.name + " انت اسأل، ويا " + B.name + " انت جاوب بس: نعم أو لا.\n\n💡 سؤال مقترح: «" + DKQ[(g.p[0].id % DKQ.length + q) % DKQ.length] + "» (أو اسأل من عندك)\n\nاسأل هنا بالكروب وبدون اسم الكلمة. بعد ما يجاوبك اضغط «كملت».", kb: [[b("✅ كملت", "nx")], [b("🚪 طلّعه (مو موجود)", "k")], [b("👁️ شوف دوري", "me")]] };
     const after = (k: string) => view.text.indexOf(k) + k.length, tag = (off: number, x: { id: number; name: string }) => ({ type: "text_mention", offset: off, length: x.name.length, user: { id: x.id } });
     return { ...view, entities: [tag(after("🎤 يسأل: "), A), tag(after("🙋 يجاوب: "), B)] };
   }

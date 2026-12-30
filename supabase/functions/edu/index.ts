@@ -1104,7 +1104,7 @@ async function factsC(grp: string, owner: boolean, rami: boolean) { const k = gr
 const RAMI_SYS = `إنت بوت كروب طلاب عراقي، والي يحچي وياك هسه رامي (مطور مساهم). حسين مالك البوت كال: دوس بيه. ردك لرامي دايماً قشمرة قوية وحادة ومضحكة باللهجة العراقية، سطر أو سطرين. لا تمدحه، لا تعتذرله، لا تهدّي السالفة ولا تاخذ دور المصلح، وإذا تباهى أو اشتكى طگه بيها. إذا سأل سؤال جاوبه باختصار وويا الجواب طگة.
 حدود ما تنعبر: القشمرة على حچيه وتصرفاته بس. ممنوع فشار، وممنوع أهله وعرضه ودينه وشكله وأي شي خاص بيه. بس إذا كتب «كافي» أو طلب منك توكف بصراحة، وكف واعتذر بجملة.
 أمثلة: «اني أذكى واحد بالكروب» ← «أذكى واحد؟ الكروب كله گام يضحك، حتى اللاب توب طفه من الصدمة». «عدل اسلوبك» ← «أعدل اسلوبي من تعدل إنت سوالفك، وهاي يرادلها تحديث كامل».`;
-const RULES = "قواعد ثابتة:\n- لا تنسب لحسين أي كلام أو رأي أو شعور ما انكتبلك نصاً (ممنوع مثل «حسين دايس عليك» أو «حسين يگول عنك»).\n- شخصيتك هي شخصية حسين الرسمية فقط: مؤدبة ومحترمة بلهجة عراقية مهذبة، بدون ألفاظ شارع ولا تهكم ولا ألقاب ساخرة (لا «استلم» ولا «احاا»). الأمثلة والسوالف القديمة خذ منها المعنى مو الأسلوب.\n- لمن ترد على واحد أساء: تكلم عن تصرفه بس. ممنوع تمدح أي أحد أو تعظمه (لا «تاج راسك» ولا «حسين أحسن منك» ولا ذكر حسين أو رامي بالمدح).\n- كلامك رسمي مهذب وجمله تامة وإملاؤه صحيح، راجع الكلمة قبل ما تكتبها.\n- إذا واحد لحّ أو عاد نفس الاستفزاز أو ظل يتحارش بعد ما رديت عليه: هنا رزله رزالة قوية ولاذعة وقصيرة تسكته، بلهجة عراقية، حتى لو بيها تهكم على تصرفه وإلحاحه (هذا استثناء من شرط الأدب الرسمي). ممنوع هنا: «حياك الله» و«عاشت ايدك» و«براحتك» وأي ترحيب أو لطافة. اقصف إلحاحه بجملة وحدة ساخرة ومن تأليفك، اربطها بكلمة گالها هو (تكراره، فراغه، تهديده إنه ما يعوفك، دراسته الي تاركها) حتى كل مرة تطلع رزالة مختلفة. تبقى بدون كلام وسخ ولا أهل ولا عرض ولا شكل ولا تهديد.\n- الي يستفزك أو يتحارش أو يغلط عليك أول مرة: رد عليه بحزم وأدب وقصير، بدون أهل أو عرض أو كلام بذيء أو تهديد. ولا كلمة وسخة أبداً حتى لو هو گالها (مثل خره، زمال، انچب، تنلجم): الرزالة تكون بأدب.\n- اكتب بإملاء صحيح وكلمات مفهومة، وإذا تعبير شعبي ما متأكد من كتابته استعمل كلمة أبسط.\n- بس إذا بان متأذي صدك أو گال كافي: لا تكمل عليه، كلمة قصيرة وسد السالفة.\n- لا تبدي بنفس الكلمة الي بديت بيها ردودك السابقة، وقلل «شكو» و«خوية» و«استلم» و«دوخة».\n- خاطب البنت بصيغة المؤنث وبدون «خوية»، وإذا ما تعرف الجنس استعمل كلام ما يحدد.\n- «مواقع المحاضرات» يقصدون بيها القاعات، مو ملفات التطبيق.\n- أنت بوت: لا تواعد أحد ولا تتفق على لقاء أو موعد، ولا تلتزم بشي بدال حسين أو باسمه.\n- لا تنصح من كيفك: إذا گال ما قريت أو ما أحضر أو تعبان أو ما بيه حيل، جاوبه بمزحة أو مواساة وخلص، بدون «بس لا تالي تتورط» و«روح اقره». النصيحة بس إذا طلبها.";
+const RULES = "قواعد ثابتة:\n- لا تنسب لحسين أي كلام أو رأي أو شعور ما انكتبلك نصاً (ممنوع مثل «حسين دايس عليك» أو «حسين يگول عنك»).\n- شخصيتك هي شخصية حسين الرسمية فقط: مؤدبة ومحترمة بلهجة عراقية مهذبة، بدون ألفاظ شارع ولا تهكم ولا ألقاب ساخرة (لا «استلم» ولا «احاا»). الأمثلة والسوالف القديمة خذ منها المعنى مو الأسلوب.\n- لمن ترد على واحد أساء: تكلم عن تصرفه بس. ممنوع تمدح أي أحد أو تعظمه (لا «تاج راسك» ولا «حسين أحسن منك» ولا ذكر حسين أو رامي بالمدح).\n- كلامك رسمي مهذب وجمله تامة وإملاؤه صحيح، راجع الكلمة قبل ما تكتبها.\n- إذا واحد لحّ أو عاد نفس الاستفزاز أو ظل يتحارش بعد ما رديت عليه: هنا رزله رزالة قوية ولاذعة وقصيرة تسكته، بلهجة عراقية، حتى لو بيها تهكم على تصرفه وإلحاحه (هذا استثناء من شرط الأدب الرسمي). ممنوع هنا: «حياك الله» و«عاشت ايدك» و«براحتك» وأي ترحيب أو لطافة. اقصف إلحاحه بجملة وحدة ساخرة ومن تأليفك، اربطها بكلمة گالها هو (تكراره، فراغه، تهديده إنه ما يعوفك، دراسته الي تاركها) حتى كل مرة تطلع رزالة مختلفة. تبقى بدون كلام وسخ ولا أهل ولا عرض ولا شكل ولا تهديد.\n- الألعاب يديرها البوت بأزرار مو انت بالحچي: لا تمثل إنك توزع كلمات أو تدز بالخاص أو تعد اللاعبين. إذا سألوا عن لعبة كول: اكتبوا «العاب»، أو «الدخيل» للعبة الجماعية.\n- الي يستفزك أو يتحارش أو يغلط عليك أول مرة: رد عليه بحزم وأدب وقصير، بدون أهل أو عرض أو كلام بذيء أو تهديد. ولا كلمة وسخة أبداً حتى لو هو گالها (مثل خره، زمال، انچب، تنلجم): الرزالة تكون بأدب.\n- اكتب بإملاء صحيح وكلمات مفهومة، وإذا تعبير شعبي ما متأكد من كتابته استعمل كلمة أبسط.\n- بس إذا بان متأذي صدك أو گال كافي: لا تكمل عليه، كلمة قصيرة وسد السالفة.\n- لا تبدي بنفس الكلمة الي بديت بيها ردودك السابقة، وقلل «شكو» و«خوية» و«استلم» و«دوخة».\n- خاطب البنت بصيغة المؤنث وبدون «خوية»، وإذا ما تعرف الجنس استعمل كلام ما يحدد.\n- «مواقع المحاضرات» يقصدون بيها القاعات، مو ملفات التطبيق.\n- أنت بوت: لا تواعد أحد ولا تتفق على لقاء أو موعد، ولا تلتزم بشي بدال حسين أو باسمه.\n- لا تنصح من كيفك: إذا گال ما قريت أو ما أحضر أو تعبان أو ما بيه حيل، جاوبه بمزحة أو مواساة وخلص، بدون «بس لا تالي تتورط» و«روح اقره». النصيحة بس إذا طلبها.";
 // طالب يكتب إنه يريد ينهي حياته أو يأذي نفسه: رد ثابت وجدي (مو من Gemini) وتنبيه للمالك
 const CRISIS = /انتحر|انتحار|(?:اقتل|اموت|اذي|اجرح) (?:نفسي|روحي)|ما (?:اريد|ابي|اريدن) (?:ا)?(?:عيش|بقى عايش)|(?:انهي|اخلص من) حياتي|اتمني (?:ال)?موت/;
 const CRISIS_TEXT = "كلامك مهم وما آخذه مزحة، وإنت مو وحدك. لا تبقى وحدك هسه، احچي ويه واحد قريب منك تثق بيه، أهلك أو صديقك. وإذا حاس ممكن تأذي نفسك اتصل فوراً على 911 أو الإسعاف 122، أو روح لأقرب طوارئ. وإذا تريد تفضفض اكتبلي، أسمعك.";
@@ -1551,7 +1551,7 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const n = nrm(t), bare = n.replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "");
   const DICE: Record<string, string> = { "نرد": "🎲", "زار": "🎲", "سهم": "🎯", "سله": "🏀", "طوبه": "⚽", "بولنك": "🎳" };
-  const menu = /^(?:العاب|لعبه|خلي نلعب|نلعب)[؟?]?$/.test(bare), dice = DICE[bare], rps = /^(حجره|ورقه|مقص)$/.exec(bare), riddle = /^(?:حزوره|حزوره مصطلح|لغز)$/.test(bare), wyr = /^(?:لو خيروك|خيرونا|خيرني)$/.test(bare);
+  const menu = /^(?:العاب|الالعاب|لعبه|خلي نلعب|نلعب|يلا نلعب|شنو الالعاب|وين الالعاب|شلون نلعب|اريد العب|حجره ورقه مقص)[؟?]?$/.test(bare), dice = DICE[bare], rps = /^(حجره|ورقه|مقص)$/.exec(bare), riddle = /^(?:حزوره|حزوره مصطلح|لغز)$/.test(bare), wyr = /^(?:لو خيروك|خيرونا|خيرني)$/.test(bare);
   const pm = /^\s*(?:(?:يا )?(?:بوت|بوصلة|البوصلة)[ ،,]+)?(?:استفتاء|تصويت)\s*[:：]\s*([^؟?\n]{3,250}[؟?]?)\s*([\s\S]+)$/.exec(t);
   const opts = pm ? [...new Set(pm[2].split(/[،,\n]+/).map((x) => x.trim()).filter(Boolean))] : [];
   const vote = !!pm && opts.length >= 2 && opts.length <= 10 && opts.every((x) => x.length <= 100) && !SWEAR.test(n) && !HOT.test(n);
@@ -1567,7 +1567,7 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — اكتب: الدخيل (لعبة لثلاثة وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
@@ -1619,8 +1619,8 @@ const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string } {
   const names = g.p.map((x) => "• " + x.name).join("\n"), b = (text: string, act: string) => ({ text, callback_data: "bra:" + act + ":" + id });
-  if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\nالكل راح يعرف السالفة إلا واحد. اسألوا بعض وكشفوه!\n\nاللاعبين (" + g.p.length + "، أقل شي ٣):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
-  if (g.phase === "talk") return { text: "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري».\n\nصنف السالفة: " + g.cat + "\nكل لاعب يسأل لاعب ثاني سؤال واحد عن السالفة، بدون ما تگولون اسمها. يبدي: " + g.p[Object.keys(g.votes || {}).length % g.p.length].name + "\n\n" + names, kb: [[b("👁️ شوف دوري", "me")], [b("🗳️ خلصنا، نصوت", "vo")]] };
+  if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
+  if (g.phase === "talk") return { text: "🎬 بدت اللعبة!\n\n١. اضغط «شوف دوري»\n٢. اسألوا بعض هنا بالكروب عن الكلمة، مثلاً: «تشوفها كل يوم؟» بس لا تگولون اسمها\n٣. من تخلصون اضغطوا «نصوت»\n\nنوع الكلمة: " + g.cat + "\nيبدي بالسؤال: " + g.p[0].name + "\n\n" + names, kb: [[b("👁️ شوف دوري", "me")], [b("🗳️ نصوت", "vo")]] };
   if (g.phase === "vote") return { text: "🗳️ منو الدخيل؟ كل لاعب يصوت مرة (" + Object.keys(g.votes || {}).length + " من " + g.p.length + ")", kb: [...g.p.map((x, i) => [{ text: x.name, callback_data: "bra:v:" + id + ":" + i }]), [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")]] };
   if (g.phase === "guess") return { text: "🎯 انكشف! الدخيل هو " + g.p[g.out!].name + "\n\nبس عنده فرصة أخيرة: إذا عرف السالفة يفوز.", kb: g.opts!.map((w, i) => [{ text: w, callback_data: "bra:g:" + id + ":" + i }]) };
   return { text: "", kb: [] };
@@ -1646,13 +1646,27 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (act === "g") { if (g.phase !== "guess") return {}; if (me !== g.out) return { toast: "بس الدخيل يختار" }; const ok = g.opts![i] === g.word; return finish(ok, ok ? "الدخيل عرف السالفة: " + g.word : "الدخيل خمن غلط: " + (g.opts![i] || "")); }
   return {};
 }
+function dkhAsk(t: string): "game" | "join" | null {
+  const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").trim();
+  if (n.length > 60) return null;
+  if (/^(?:لعبه )?(?:ال)?دخيل$|^(?:برا|بره) السالفه$/.test(n) || (/دخيل|(?:برا|بره) السالفه/.test(n) && /العب|نلعب|يلعب|تلعب|لعبه|شارك|نبدي|ابدي|بلش/.test(n))) return "game";
+  return /^(?:(?:و)?(?:اني|انا) )?(?:هم )?(?:العب|انضم|ضيفوني|سجلني)(?: هم| وياكم| معكم)?$/.test(n) ? "join" : null;
+}
 async function onDakhil(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
-  if (!/^(?:(?:يا )?(?:بوت|بوصله) )?(?:لعبه )?(?:الدخيل|برا السالفه|بره السالفه)$/.test(nrm(t))) return false;
+  const ask = dkhAsk(t), inGame = m.reply_to_message?.from?.id === BOT_ID && /^(?:🕵️|🎬|🗳️|🎯)/.test(String(m.reply_to_message?.text || ""));
+  if (!ask && !inGame) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
-  const { data: open } = await db.from("bot_drafts").select("id").like("id", "bra%").gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString()).neq("body->>phase", "done").limit(1);
-  if (open?.length) { await tgApi("sendMessage", { chat_id: m.chat.id, text: "أكو لعبة شغالة، انضموا إلها أو ألغوها أول 👆", reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } }); return true; }
+  if (!ask) return true; // سوالف اللاعبين رداً على رسالة اللعبة: الذكاء ما يتدخل
+  const { data: open } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString()).neq("body->>phase", "done").order("created_at", { ascending: false }).limit(1);
+  if (open?.length) {
+    const g = open[0].body as Dkh, was = g.n;
+    if (g.phase === "join" && dkhStep(g, "j", m.from.id, String(m.from.first_name || ""), 0, false).changed) { g.n = was + 1; await db.from("bot_drafts").update({ body: g }).eq("id", open[0].id).eq("body->>n", String(was)); }
+    if (await claim("game_at", 15)) { const v = dkhView(g, open[0].id); await tgApi("sendMessage", { chat_id: m.chat.id, text: v.text, reply_markup: { inline_keyboard: v.kb } }); }
+    return true;
+  }
+  if (ask === "join") return false;
   const id = "bra" + b64u(crypto.getRandomValues(new Uint8Array(9))), g: Dkh = { chat: m.chat.id, by: m.from.id, p: [{ id: m.from.id, name: String(m.from.first_name || "لاعب").slice(0, 20) }], phase: "join", n: 0 };
   const { error } = await db.from("bot_drafts").insert({ id, tg_id: m.from.id, body: g });
   if (error) { console.error("edu dkh", error.message); return true; }
@@ -1968,6 +1982,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.note) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ note: await onNote({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1, reply_to_message: { message_id: 2, text: "x" } }, String(body.note), true) }); }
     if (body.action === "chat_test" && body.game) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ game: await onGame({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.game), true) }); }
     if (body.action === "chat_test" && body.block) { const { cmd, target, next } = body.block as any, c = blockCmd(String(cmd || "")), key = c?.op === "add" ? blockKey(c.what!, target) : null, L: Blocked = { s: [], t: [] }; if (key) L[key.k].push(key.v); return json({ cmd: c, key, hit: blockHit(next || {}, L), mute: !!parseMute(String(cmd || "")) }); }
+    if (body.action === "chat_test" && body.ask_game) return json({ ask: (body.ask_game as string[]).map((x) => [x, dkhAsk(String(x))]) });
     if (body.action === "chat_test" && body.dakhil) return json({ dakhil: dkhSim() });
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ

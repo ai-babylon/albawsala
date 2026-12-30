@@ -1547,9 +1547,80 @@ const TALK = [
   "شلون ترتب وقتك أيام الامتحانات؟",
   "شي واحد تحب يتغير بالدوام؟",
 ];
+// ألعاب «أسرع واحد»: سؤال وأول جواب صحيح ياخذ النقطة. «فعالية» = ٥ أسئلة ورا بعض وبالنهاية الفائز
+type Race = { q: string; a: string; kind: string; round: number; total: number; score: Record<string, { name: string; n: number }>; done?: boolean; n: number };
+const WORDS = ["حاسبة", "خوارزمية", "برمجة", "جامعة", "محاضرة", "امتحان", "مكتبة", "مختبر", "شبكة", "ذاكرة", "معالج", "كافتريا", "تخرج", "انترنت", "مشروع", "سيارة", "برتقال", "مستشفى", "طيارة", "دولمة"];
+const EMOJI: [string, string][] = [["🐟🔥", "مسكوف"], ["🌧️☀️", "قوس قزح"], ["🐝🌼", "عسل"], ["❄️⛄", "رجل الثلج"], ["📚🤫", "مكتبة"], ["✈️🧳", "مطار"], ["🦷👨‍⚕️", "طبيب اسنان"], ["⏰🔔", "منبه"], ["🎓📜", "تخرج"], ["🕷️🕸️", "عنكبوت"], ["🌙😴", "نوم"], ["🚒🔥", "اطفائية"]];
+const CAPS: [string, string][] = [["اليابان", "طوكيو"], ["فرنسا", "باريس"], ["مصر", "القاهرة"], ["تركيا", "انقرة"], ["استراليا", "كانبرا"], ["كندا", "اوتاوا"], ["روسيا", "موسكو"], ["اسبانيا", "مدريد"], ["ايطاليا", "روما"], ["الاردن", "عمان"], ["لبنان", "بيروت"], ["المانيا", "برلين"], ["الصين", "بكين"], ["البرازيل", "برازيليا"]];
+const TRUEF: [string, boolean][] = [["الحوت من الثدييات", true], ["الأخطبوط عنده ثلاث قلوب", true], ["العنكبوت من الحشرات", false], ["الجمل يخزن الماي بسنامه", false], ["البايت يساوي ٨ بت", true], ["ذاكرة RAM تنمسح من تنطفي الحاسبة", true], ["لغة بايثون متسمية على اسم الأفعى", false], ["عاصمة أستراليا سيدني", false], ["الشمس تشرق من الغرب", false], ["آثار بابل قريبة من مدينة الحلة", true]];
+const RKIND = ["مبعثرة", "حساب", "ايموجي", "عواصم"];
+const rkey = (s: string) => nrm(s).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/ة/g, "ه").replace(/[؟?!.،]+/g, "").split(/\s+/).map((w) => w.replace(/^ال(?=..)/, "")).join("");
+function raceMake(kind: string): { q: string; a: string } {
+  if (kind === "حساب") { const a = 3 + rndN(10), b = 3 + rndN(10), c = 1 + rndN(20); return { q: "🧮 شكد الناتج؟\n" + a + " × " + b + " + " + c, a: String(a * b + c) }; }
+  if (kind === "ايموجي") { const e = EMOJI[rndN(EMOJI.length)]; return { q: "🧐 شنو الكلمة من الإيموجي؟\n" + e[0], a: e[1] }; }
+  if (kind === "عواصم") { const e = CAPS[rndN(CAPS.length)]; return { q: "🌍 شنو عاصمة " + e[0] + "؟", a: e[1] }; }
+  const w = WORDS[rndN(WORDS.length)]; let m = w; for (let i = 0; i < 9 && m === w; i++) m = shuffle(w.split("")).join("");
+  return { q: "🔤 رتّب الحروف:\n" + m.split("").join(" · "), a: w };
+}
+const raceText = (g: Race) => "🏁 " + (g.total > 1 ? "الفعالية: سؤال " + g.round + " من " + g.total : "أسرع واحد يفوز") + "\n\n" + g.q + "\n\nاكتب الجواب بالكروب. للتخطي: تخطي";
+function raceNew(total: number, kind: string): Race { const k = kind || RKIND[rndN(RKIND.length)]; return { ...raceMake(k), kind: kind, round: 1, total, score: {}, n: 0 }; }
+// جواب أو تخطي: ترجع النص الي ينرسل، أو null إذا مو جواب صحيح
+function raceStep(g: Race, uid: number, name: string, text: string): string | null {
+  const skip = /^(?:تخطي|عبر السؤال)$/.test(nrm(text));
+  if (g.done || (!skip && rkey(text) !== rkey(g.a))) return null;
+  if (!skip) g.score[String(uid)] = { name: name.slice(0, 20), n: (g.score[String(uid)]?.n || 0) + 1 };
+  const head = skip ? "⏭️ الجواب چان: " + g.a : "✅ " + name.slice(0, 20) + " جاوب صح: " + g.a;
+  if (g.round < g.total) { g.round++; Object.assign(g, raceMake(g.kind || RKIND[rndN(RKIND.length)])); return head + "\n\n" + raceText(g); }
+  g.done = true;
+  if (g.total === 1) return head;
+  const top = Object.values(g.score).sort((a, b) => b.n - a.n);
+  return head + "\n\n🏆 خلصت الفعالية\n" + (top.length ? top.slice(0, 8).map((x, i) => (["🥇", "🥈", "🥉"][i] || i + 1 + ".") + " " + x.name + ": " + x.n).join("\n") : "محد جاب نقطة 😄");
+}
+function raceAsk(t: string): { total: number; kind: string } | "tf" | null {
+  const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/(.)\1{2,}/g, "$1").trim();
+  if (/^(?:(?:سوي|يلا|نلعب) )?(?:فعاليه|مسابقه)$|^فعاليات$/.test(n)) return { total: 5, kind: "" };
+  if (/^(?:كلمه )?مبعثره$/.test(n)) return { total: 1, kind: "مبعثرة" };
+  if (/^(?:تحدي )?حساب$/.test(n)) return { total: 1, kind: "حساب" };
+  if (/^(?:خمن )?(?:ال)?ايموجي$/.test(n)) return { total: 1, kind: "ايموجي" };
+  if (/^(?:عواصم|عاصمه)$/.test(n)) return { total: 1, kind: "عواصم" };
+  return /^صح (?:لو|او) خطا?$/.test(n) ? "tf" : null;
+}
+async function onRace(m: any, t: string) {
+  if (!["group", "supergroup"].includes(m.chat.type) || !t || t.length > 40 || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
+  const ask = raceAsk(t);
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  if (pg !== String(m.chat.id)) return false;
+  const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  if (ask === "tf") { if (await claim("game_at", 15)) { const q = TRUEF[rndN(TRUEF.length)]; await tgApi("sendPoll", { chat_id: m.chat.id, question: "❓ صح لو خطأ: " + q[0], options: [{ text: "صح ✅" }, { text: "خطأ ❌" }], type: "quiz", correct_option_ids: [q[1] ? 0 : 1], is_anonymous: false }); } return true; }
+  const { data: cur } = await db.from("bot_drafts").select("id, body").like("id", "rac%").gte("created_at", new Date(Date.now() - 20 * 60e3).toISOString()).is("body->>done", null).order("created_at", { ascending: false }).limit(1);
+  const open = cur?.[0];
+  if (ask) {
+    if (!(await claim("game_at", 15))) return true;
+    if (open && (open.body as Race).total > 1) { await say(raceText(open.body as Race)); return true; } // الفعالية الشغالة ما تنقطع
+    if (open) await db.from("bot_drafts").update({ body: { ...open.body, done: true } }).eq("id", open.id);
+    const g = raceNew(ask.total, ask.kind);
+    const { error } = await db.from("bot_drafts").insert({ id: "rac" + b64u(crypto.getRandomValues(new Uint8Array(9))), tg_id: m.from.id, body: g });
+    if (error) { console.error("edu race", error.message); return true; }
+    await say(raceText(g)); return true;
+  }
+  if (!open) return false;
+  const g = open.body as Race, was = g.n, out = raceStep(g, m.from.id, String(m.from.first_name || "لاعب"), t);
+  if (out === null) return false;
+  g.n = was + 1;
+  // أول جواب بس: الي يتأخر ما يلگه نفس الرقم
+  if ((await db.from("bot_drafts").update({ body: g }).eq("id", open.id).eq("body->>n", String(was)).select("id")).data?.length) await say(out);
+  return true;
+}
+function raceSim() {
+  const g = raceNew(3, ""), log: any[] = [{ start: raceText(g) }];
+  log.push({ wrong: raceStep(g, 1, "لاعب1", "ما ادري") });
+  log.push({ right: raceStep(g, 1, "لاعب1", g.a) }); log.push({ skip: raceStep(g, 2, "لاعب2", "تخطي") }); log.push({ last: raceStep(g, 2, "لاعب2", " " + g.a + " ") });
+  log.push({ ask: ["فعالية", "يلا فعاليه", "مبعثرة", "حساب", "عواصم", "صح لو خطأ", "لو خيروك", "حسابي ضاع"].map((x) => [x, raceAsk(x)]) });
+  return log;
+}
 async function onGame(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
-  const n = nrm(t), bare = n.replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "");
+  const n = nrm(t), bare = n.replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/(.)\1{2,}/g, "$1");
   const DICE: Record<string, string> = { "نرد": "🎲", "زار": "🎲", "سهم": "🎯", "سله": "🏀", "طوبه": "⚽", "بولنك": "🎳" };
   const menu = /^(?:العاب|الالعاب|لعبه|خلي نلعب|نلعب|يلا نلعب|شنو الالعاب|وين الالعاب|شلون نلعب|اريد العب|حجره ورقه مقص)[؟?]?$/.test(bare), dice = DICE[bare], rps = /^(حجره|ورقه|مقص)$/.exec(bare), riddle = /^(?:حزوره|حزوره مصطلح|لغز)$/.test(bare), wyr = /^(?:لو خيروك|خيرونا|خيرني)$/.test(bare);
   const pm = /^\s*(?:(?:يا )?(?:بوت|بوصلة|البوصلة)[ ،,]+)?(?:استفتاء|تصويت)\s*[:：]\s*([^؟?\n]{3,250}[؟?]?)\s*([\s\S]+)$/.exec(t);
@@ -1567,7 +1638,7 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — اكتب: الدخيل (لعبة لثلاثة وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — اكتب: الدخيل (لثلاثة وفوگ)\n• مافيا أو الذيب — أدوار سرية (لأربعة وفوگ)\n• فعالية — مسابقة ٥ أسئلة وبيها فائز\n• مبعثرة / حساب / ايموجي / عواصم — أسرع واحد يفوز\n• صح لو خطأ\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• سالفة — سؤال يفتح نقاش\n• قسم 3: علي، حسن، زينب — مجاميع عشوائية\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
@@ -1631,7 +1702,7 @@ function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
 }
 function dkhFace(g: Dkh, id: string): { text: string; kb: any[][]; end?: string; entities?: any[] } {
   const names = g.p.map((x) => "• " + x.name).join("\n"), b = (text: string, act: string) => ({ text, callback_data: "bra:" + act + ":" + id });
-  if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
+  if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. أي لاعب منضم يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
   if (g.phase === "talk") {
     const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n«شوف دوري» تگلك إذا انت الدخيل لو لا\n\n";
     if (q >= L) return { text: "✅ كل واحد سأل.\n\nاضغطوا «نصوت» وصوتوا على الدخيل.\n(دورة أسئلة ثانية بس صاحب اللعبة يبديها)", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
@@ -1655,7 +1726,7 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (g.phase === "done") return { toast: "خلصت هاي اللعبة" };
   if (act === "x") return lead ? (g.phase = "done", { changed: true, end: "انلغت اللعبة" }) : { toast: "بس صاحب اللعبة يلغيها" };
   if (act === "j") { if (g.phase !== "join" && g.phase !== "talk") return { toast: "بدت اللعبة، انتظر الجاية" }; if (me >= 0) return { toast: "انت باللعبة" }; if (g.p.length >= 12) return { toast: "اللعبة مليانة" }; g.p.push({ id: uid, name: name.slice(0, 20) || "لاعب" }); delete g.left; return { changed: true, toast: "انضميت ✋" }; }
-  if (act === "go") { if (g.phase === "join") shuffle(g.p); if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; if (g.p.length < 3) return { toast: "لازم ٣ لاعبين على الأقل" };
+  if (act === "go") { if (g.phase === "join") shuffle(g.p); if (g.phase !== "join") return { toast: "بدت" }; if (!lead && me < 0) return { toast: "انضم أول، وبعدين تگدر تبديها" }; if (g.p.length < 3) return { toast: "لازم ٣ لاعبين على الأقل" };
     const cats = Object.keys(DKH); g.cat = cats[rndN(cats.length)]; g.word = DKH[g.cat][rndN(DKH[g.cat].length)]; g.out = rndN(g.p.length); g.phase = "talk"; g.votes = {}; g.q = 0; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
   if (act === "c") { const r = stopVote(g, uid, g.p.map((x) => x.id));
@@ -1690,7 +1761,7 @@ function dkhRank(games: Dkh[]): string {
 function gamesHelp(t: string): string | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").trim();
   return /^(?:ال)?العاب$|^شنو (?:ال)?العاب(?: (?:العدك|الي عندك|عندك))?$|^(?:شرح|قوانين) (?:ال)?(?:العاب|لعبه|دخيل|مافيا|ذيب)$|^(?:شلون|كيف) (?:نلعب|العب|تنلعب)(?: (?:ال)?(?:دخيل|مافيا|ذيب|لعبه))?$/.test(n)
-    ? "🎮 الألعاب\n\n🕵️ الدخيل (اكتب: الدخيل) — ٣ أو أكثر\nالكل يعرف الكلمة إلا واحد. اسألوا أسئلة جوابها نعم أو لا، وبعدين صوتوا منو الدخيل. الدخيل يحاول يعرف الكلمة.\n\n🎭 المافيا (اكتب: مافيا) — ٤ أو أكثر\nبالليل المافيا تختار ضحية، وبالنهار تصوتون منو المافيا.\n\n🐺 الذيب (اكتب: الذيب) — ٤ أو أكثر\nمثل المافيا بس بالقرية: ذياب، حكيمة، عرّاف، وصياد.\n\nدورك السري: زر «شوف دوري».\nالنقاط: ترتيب اللعبة\nالإلغاء: زر «إلغاء اللعبة بالتصويت»" : null;
+    ? "🎮 الألعاب\n\n🕵️ الدخيل (اكتب: الدخيل) — ٣ أو أكثر\nالكل يعرف الكلمة إلا واحد. اسألوا أسئلة جوابها نعم أو لا، وبعدين صوتوا منو الدخيل. الدخيل يحاول يعرف الكلمة.\n\n🎭 المافيا (اكتب: مافيا) — ٤ أو أكثر\nبالليل المافيا تختار ضحية، وبالنهار تصوتون منو المافيا.\n\n🐺 الذيب (اكتب: الذيب) — ٤ أو أكثر\nمثل المافيا بس بالقرية: ذياب، حكيمة، عرّاف، وصياد.\n\nدورك السري: زر «شوف دوري».\nالنقاط: ترتيب اللعبة\nالإلغاء: زر «إلغاء اللعبة بالتصويت»\n\n🏁 فعاليات: اكتب «فعالية» (٥ أسئلة)، أو مبعثرة / حساب / ايموجي / عواصم / صح لو خطأ" : null;
 }
 function dkhAsk(t: string): "game" | "join" | "new" | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/ يا (?:بوت|بوصله)$/, "").trim();
@@ -1789,7 +1860,7 @@ const mafWaiting = (g: Maf) => mafAlive(g).filter((x) => (x.role === "m" && !(St
 function mafView(g: Maf, id: string): { text: string; kb: any[][] } {
   const T = TH(g), b = (text: string, act: string) => ({ text, callback_data: "maf:" + act + ":" + id }), list = g.p.map((x) => (x.dead ? "💀 " + x.name : "• " + x.name)).join("\n");
   const cancel = [{ text: stopLabel(g.stop, g.phase === "join" ? g.p.length : mafAlive(g).length), callback_data: "maf:c:" + id }];
-  if (g.phase === "join") return { text: T.title + "\n\n١. اضغط «أنضم» (لازم ٤ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» (يطلع إلك بس)\n\nبالليل: " + T.many + " تختار ضحية، " + T.role.d + " تحمي، و" + T.role.t + " يفحص." + (g.w ? "\n🏹 الصياد (من ٦ لاعبين) إذا مات ياخذ وياه الي نشّن عليه." : "") + "\nبالنهار: تتناقشون وتصوتون منو " + T.one + ".\n\nاللاعبين (" + g.p.length + "):\n" + list, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], cancel] };
+  if (g.phase === "join") return { text: T.title + "\n\n١. اضغط «أنضم» (لازم ٤ أو أكثر)\n٢. أي لاعب منضم يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» (يطلع إلك بس)\n\nبالليل: " + T.many + " تختار ضحية، " + T.role.d + " تحمي، و" + T.role.t + " يفحص." + (g.w ? "\n🏹 الصياد (من ٦ لاعبين) إذا مات ياخذ وياه الي نشّن عليه." : "") + "\nبالنهار: تتناقشون وتصوتون منو " + T.one + ".\n\nاللاعبين (" + g.p.length + "):\n" + list, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], cancel] };
   const names = g.p.map((x, i) => ({ x, i })).filter((e) => !e.x.dead).map((e) => { const c = g.phase === "day" ? Object.values(g.votes || {}).filter((v) => v === e.i).length : 0; return [{ text: e.x.name + (c ? " 🗳️ " + c : ""), callback_data: "maf:a:" + id + ":" + e.i }]; });
   if (g.phase === "night") return { text: "🌙 الليلة " + g.day + " — " + T.sleep + "\n\n" + list + "\n\nكل واحد يضغط «شوف دوري»، وبعدين يضغط على اسم:\n" + T.role.m + ": الضحية\n" + T.role.d + ": منو يحمي (يگدر يحمي نفسه)\n" + T.role.t + ": منو يفحص" + (g.p.some((x) => x.role === "h") ? "\n" + T.role.h + ": على منو ينشّن" : "") + "\n" + T.role.c + ": ينتظر الصبح\n\nمحد يشوف شنو ضغطت.\n⏱️ الليل دقيقة ونص، وبعدها يطلع الصبح لحاله.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏭️ أنهي الليل (باقي " + mafWaiting(g) + ")", "end")], cancel] };
   return { text: "🌞 النهار " + g.day + "\n" + (g.news || "") + "\n\n" + list + "\n\nتناقشوا بالكروب، وبعدين كل عايش يضغط على اسم الي يشك إنه " + T.one + ". الأكثر أصوات يطلع.\n⏱️ عدكم ٣ دقايق، وبعدها تنحسب الأصوات لحالها.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")], cancel] };
@@ -1810,7 +1881,7 @@ function mafStep(g: Maf, act: string, uid: number, name: string, i: number, boss
   if (g.phase === "done") return { toast: "خلصت هاي اللعبة" };
   if (act === "tick") return (g.phase === "night" || g.phase === "day") && g.until !== undefined && Date.now() >= g.until ? (g.phase === "night" ? dawn() : dusk()) : {};
   if (act === "j") { if (g.phase !== "join") return { toast: "بدت اللعبة، انتظر الجاية" }; if (me >= 0) return { toast: "انت باللعبة" }; if (g.p.length >= 12) return { toast: "اللعبة مليانة" }; g.p.push({ id: uid, name: name.slice(0, 20) || "لاعب" }); return { changed: true, toast: "انضميت ✋" }; }
-  if (act === "go") { if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; const L = g.p.length; if (L < 4) return { toast: "لازم ٤ لاعبين على الأقل" };
+  if (act === "go") { if (g.phase !== "join") return { toast: "بدت" }; if (!lead && me < 0) return { toast: "انضم أول، وبعدين تگدر تبديها" }; const L = g.p.length; if (L < 4) return { toast: "لازم ٤ لاعبين على الأقل" };
     const roles: ("m" | "d" | "t" | "h" | "c")[] = ["m", "d"]; if (L >= 5) roles.push("t"); if (g.w && L >= 6) roles.push("h"); if (L >= 7) roles.push("m"); while (roles.length < L) roles.push("c"); shuffle(roles).forEach((r, k) => g.p[k].role = r);
     g.phase = "night"; g.until = Date.now() + NIGHT_MS; g.day = 1; g.k = {}; g.votes = {}; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
@@ -2115,7 +2186,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -2228,6 +2299,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.ask_game) return json({ ask: (body.ask_game as string[]).map((x) => [x, dkhAsk(String(x))]) });
     if (body.action === "maf_tick") return json({ ran: await mafTick() });
     if (body.action === "chat_test" && body.safe) return json({ safe: (body.safe as string[]).map((x) => [x, hideUsers(String(x)), asksSecret(String(x))]) });
+    if (body.action === "chat_test" && body.race) return json({ race: raceSim() });
     if (body.action === "chat_test" && body.wolf) return json({ wolf: mafSim(true), ask: ["الذيب", "نلعب ذيب احسن", "ذيب يلا", "بوت الذيب", "الذيب ليش ميرد", "من يسمع بالذيب", "عفية ذيب"].map((x) => [x, wolfAsk(x)]) });
     if (body.action === "chat_test" && body.mafia) return json({ mafia: mafSim(), ask: ["مافيا", "خلي يلعبنا مافيا", "المافيا", "هاي مافيا والله"].map((x) => [x, mafAsk(x)]) });
     if (body.action === "chat_test" && body.dakhil) return json({ dakhil: dkhSim() });

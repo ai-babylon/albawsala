@@ -1361,7 +1361,7 @@ async function onNote(m: any, t: string, dry = false): Promise<any> {
   const missed = /^(?:شنو فاتني|شنو صار بالكروب|لخص(?:لي)? (?:ال)?(?:كروب|سوالف))[؟?]?$/.test(nrm(bare));
   const pickM = /^(?:قرعة|قرعه|اختار(?:لنا|لي)?)\s*:\s*([\s\S]{3,300})$/.exec(bare), picks = pickM ? pickM[1].split(/[،,\n]+| لو /).map((x) => x.trim()).filter(Boolean) : [];
   const BASE: Record<string, number> = { "ثنائي": 2, "ثماني": 8, "عشري": 10, "ست عشري": 16, "سداسي عشر": 16, "هكس": 16 }, B = "(ثنائي|ثماني|ست عشري|سداسي عشر|هكس|عشري)";
-  const cv = new RegExp("^حول ([0-9a-f]{1,32})(?: من " + B + ")?(?: (?:الى |ل)?(?:ال)?" + B + ")$", "i").exec(nrm(bare).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/(?<= )(?:الى|ل)ى? /, "الى ").replace(/سادس عشر|السادس عشري/, "ست عشري"));
+  const cv = new RegExp("^حول ([0-9a-f]{1,32})(?: من " + B + ")?(?: (?:الى |الي |ل)?(?:ال)?" + B + ")$", "i").exec(nrm(bare).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/(?<= )(?:الى|ل)ى? /, "الى ").replace(/سادس عشر|السادس عشري/, "ست عشري"));
   if (!save && !del && !get && !list && !rep && !help && !missed && picks.length < 2 && !cv) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;

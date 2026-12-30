@@ -1337,7 +1337,7 @@ async function onNudge(m: any, t: string, dry = false) {
   if ((busy || 0) >= 8 || !(await claim(stuck ? "nudge_at" : ask ? "ask_at" : "free_at", stuck ? 20 * 60 : ask ? 15 * 60 : 3 * 3600))) return;
   } // الكروب مشتعل: يسكت
   const { data: s } = await db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle();
-  const extra = (await memory(m.from.id, t).catch(() => "")) + "\n\nمهم: هذا الطالب ما ناداك. " + (ask ? "سأل عن الدوام أو الواجب أو الامتحان ومحد جاوبه: جاوبه باختصار من «المعلومات» بس. إذا الجواب مو موجود بيها اكتب - بس." : stuck ? "مبين دايخ أو محتاج ومحد رد عليه: ادخل بجملة أو جملتين تفيده بيهن." : "شارك بالسالفة مثل واحد من الكروب بجملة قصيرة وحدة، بس إذا عندك شي حلو أو مفيد صدك.") + " إذا ما عندك شي مفيد صدك أو السالفة ما تحتاجك، اكتب - بس.";
+  const extra = (await memory(m.from.id, t).catch(() => "")) + "\n\nمهم: هذا الطالب ما ناداك. " + (ask ? "سأل عن الدوام أو الواجب أو الامتحان ومحد جاوبه: جاوبه باختصار من «المعلومات» بس. إذا الجواب مو موجود بيها اكتب - بس." : stuck ? "مبين دايخ أو محتاج ومحد رد عليه: ادخل بجملتين تفيده بيهن. إذا دايخ بمادة أو موضوع: اشرحله فكرته الأساسية بمثال صغير، مو تشجيع عام ولا «حل أمثلة»." : "شارك بالسالفة مثل واحد من الكروب بجملة قصيرة وحدة، بس إذا عندك شي حلو أو مفيد صدك.") + " إذا ما عندك شي مفيد صدك أو السالفة ما تحتاجك، اكتب - بس.";
   const r = await chatAI(t, "", String(s?.grp || ""), [], false, false, extra);
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ }
   if (!r.text || r.text.replace(/[-–—\s.]/g, "").length < 3 || (words.length && hasWord(r.text, words))) return dry ? { kind: stuck ? "stuck" : ask ? "ask" : "free", silent: r.text || r.error } : undefined;

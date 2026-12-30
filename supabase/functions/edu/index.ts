@@ -808,6 +808,25 @@ async function claim(key: string, secs: number) {
   const { data } = await db.from("settings").update({ value: new Date().toISOString() }).eq("key", key).lt("value", new Date(Date.now() - secs * 1000).toISOString()).select("key");
   return !!data?.length;
 }
+const POKE = /(?:^| )(?:و|يا)?(?:انجب|انلصم|اسكت|انچب|غبي|فاشل|تافه|سخيف|غثيث|حقير|واطي|سافل|كلب|حيوان|مطي|زمال|اثول|ثول|مخبل|زباله|خرا|نعال|قندره|جلب|طاح حظك|طاح حظه|ما تفهم|ما تستحي|قليل ادب)(?=$| |ك|ه)/;
+const isPoke = (text: string, toBot: boolean) => { const n = nrm(text); return (toBot || /(?:^| )(?:و|يا|ال)?(?:ال)?(?:بوت|بوصله)(?=$| |ك)/.test(n)) && (POKE.test(n) || DEFY.test(n)) && !HONOR.test(n); };
+const pokeAct = (n: number) => n >= 3 ? "mute" : n === 2 ? "warn" : "";
+async function onPoke(m: any, t: string, boss: number[]) {
+  const uid = Number(m.from.id);
+  if (boss.includes(uid) || !isPoke(t, m.reply_to_message?.from?.id === BOT_ID)) return false;
+  const { data: adm } = await db.from("admins").select("tg_id").eq("tg_id", uid).maybeSingle(); if (adm) return false;
+  const { data } = await db.from("mod_msgs").select("text, reply_uid").eq("user_id", uid).gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString()).limit(100);
+  const act = pokeAct((data || []).filter((r: any) => isPoke(String(r.text), Number(r.reply_uid) === BOT_ID)).length);
+  if (!act) return false;
+  const name = String(m.from.first_name || "صاحبي").slice(0, 20), say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  if (act === "warn") { await say("⚠️ " + name + "، كافي استفزاز. إذا تعيدها ينزل عليك كتم ٥ دقايق."); await mirror(m, t, "⚠️ تنبيه استفزاز"); return true; }
+  const r: any = await tgApi("restrictChatMember", { chat_id: m.chat.id, user_id: uid, permissions: { can_send_messages: false }, until_date: Math.floor(Date.now() / 1000) + 300 });
+  if (!r?.ok) { console.error("edu poke", r?.description); return false; }
+  await db.from("mod_msgs").delete().eq("user_id", uid); // حتى ما ينكتم مرة ثانية على نفس الرسائل
+  await say("🔇 " + name + " انكتم ٥ دقايق بس، بسبب الاستفزاز المتكرر. بعدها ينفتح لحاله 🙂");
+  await logEv("mute", name + " - استفزاز البوت (٥ دقايق)"); await mirror(m, t, "🔇 كتم ٥ دقايق (استفزاز)");
+  return true;
+}
 async function onWatch(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin || m.forward_date) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "mod_off", "sync_secret"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
@@ -821,6 +840,7 @@ async function onWatch(m: any, t: string) {
   if (S.mod_off === "1") return;
   const { data: row } = await db.from("mod_msgs").insert({ user_id: uid, reply_uid: m.reply_to_message?.from?.id || null, text: t.slice(0, 250) }).select("id").single();
   if (!row) return;
+  if (await onPoke(m, t, boss)) return;
   const { data } = await db.from("mod_msgs").select("id, user_id, reply_uid, text, created_at").lte("id", row.id).gte("created_at", new Date(Date.now() - 5 * 60e3).toISOString()).order("id", { ascending: false }).limit(25);
   const L = (data || []).reverse(), n = nrm(t), swear = SWEAR.test(n), hot = HOT.test(n);
   const atBoss = !isBoss && (DEFY.test(n) || (hot && (isH(t) || boss.includes(Number(m.reply_to_message?.from?.id)))));
@@ -2356,6 +2376,7 @@ Deno.serve(async (req) => {
       const probe = await Promise.all(names.slice(0, 30).map(async (n) => { try { const r = await fetch(base + "/" + n + ":generateContent", { method: "POST", signal: AbortSignal.timeout(20000), headers: h, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "رد بالعراقي بكلمة وحدة: هلو" }] }], generationConfig: { maxOutputTokens: 200 } }) }); const j: any = await r.json().catch(() => null); return [n, r.status, String(j?.candidates?.[0]?.content?.parts?.filter((p: any) => !p.thought).map((p: any) => p.text || "").join("") || "").slice(0, 30)]; } catch (e) { return [n, 0, String(e).slice(0, 30)]; } }));
       return json({ probe });
     }
+    if (body.action === "chat_test" && body.poke) return json({ poke: (body.poke as string[]).map((x) => [x, isPoke(String(x), false)]), reply: isPoke("انت غبي", true), acts: [1, 2, 3, 4].map(pokeAct) });
     if (body.action === "chat_test" && body.race) return json({ race: raceSim(), terms: await termBank(5), ask: ["تحدي المصطلحات", "المصطلحات", "مصطلح"].map((x) => [x, raceAsk(x)]) });
     if (body.action === "chat_test" && body.dusk) {
       const g: Maf = { chat: 0, by: 1, w: true, p: [1, 2, 3, 4, 5].map((x) => ({ id: x, name: "لاعب" + x, role: x === 1 ? "m" : "c" })), phase: "day", day: 1, votes: {}, n: 0 };

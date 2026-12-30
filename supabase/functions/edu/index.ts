@@ -1279,7 +1279,7 @@ function remAt(n: string, now = Date.now()): number {
 }
 async function onRem(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
-  const n = nrm(t), isList = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:شنو |شوكت )?(?:ال)?مواعيد(?:نا)?(?: القادمه| الجايه)?[؟?]?$/.test(n), isRem = /^(?:(?:يا )?(?:بوت|بوصله) )?ذكرني(?: |$)/.test(n);
+  const n = nrm(t).replace("بمرور ", "بعد "), isList = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:(?:ممكن )?(?:تنطيني |انطيني |دزلي )?(?:شنو |شوكت )?(?:هي )?(?:ال)?مواعيد(?:نا)?|(?:ممكن )?(?:تنطيني |انطيني |دزلي )?جدول (?:مواعيد )?(?:ال)?امتحانات|شنو (?:هي )?(?:ال)?(?:امتحانات|واجبات)(?: و(?:ال)?(?:امتحانات|واجبات))?)(?: كلها)?(?: القادمه| الجايه| الجاي| المطلوبه)?(?: كلها)? ?[؟?]?$/.test(n), isRem = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:بعد (?:نص |ربع )?(?:\d+ )?(?:دقيقه|دقايق|ساعه|ساعات|ساعتين) )?ذكرني(?: |$)/.test(n.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)));
   if (!isList && !isRem) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
@@ -1317,13 +1317,13 @@ async function fireRems() {
 // ===== «اختبرنا»: سؤال اختيار من محاضرة حقيقية بشكل استفتاء (quiz) =====
 async function onQuiz(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
-  const c = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:سوي(?:لنا|لي)? |اريد |انطينا |طينا )?(?:كويز|اختبرني|اختبرنا)(?: (.{0,60}))?$/.exec(nrm(t));
+  const c = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:ممكن )?(?:(?:(?:سوي(?:لنا|لي)?|طلعل(?:ي|نا)|اريد|انطين[اي]|طينا|تسالني|اسالني) )?(?:كويز|اختبرني|اختبرنا)|(?:سوي(?:لنا|لي)?|طلعل(?:ي|نا)) اختبار)(?: (?:قصير|سريع))?(?: (.{0,60}))?[؟?]?$/.exec(nrm(t));
   if (!c) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id) || !GEMINI_KEY) return false;
   if (!dry && !(await claim("quiz_at", 3 * 60))) return true; // سؤال واحد بكل ٣ دقايق
   const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
-  const words = String(c[1] || "").split(" ").map((w) => w.replace(/^(?:ب|ال|بال)/, "")).filter((w) => w.length >= 3 && !["ماده", "محاضره", "سوال"].includes(w));
+  const words = String(c[1] || "").split(" ").map((w) => w.replace(/^(?:بال|ال|ب)/, "")).filter((w) => w.length >= 3 && !["ماده", "محاضره", "سوال", "قصير", "سريع"].includes(w));
   const all = (await lectures()).filter((l) => l.sum), pick = words.length ? all.filter((l) => words.some((w) => nrm(l.subject + " " + l.title).includes(w))) : all;
   if (!pick.length) { if (dry) return { none: words }; await say("ما لكيت محاضرة ملخصة بهالاسم، جرب: اختبرنا برمجة"); return true; }
   const l = pick[Math.floor(Math.random() * pick.length)];

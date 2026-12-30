@@ -421,6 +421,53 @@ async function wordsSet(op: string, words: string[], g: string) {
   if (op === "del") return { ok: true, can, words: next, text: cur.length === next.length ? "⚠️ هذه الكلمة ليست في القائمة." : `✅ أُلغي منع «${ok.join("»، «")}».` };
   return { ok: true, can, words: next, text: (next.length ? "🚫 الكلمات الممنوعة:\n" + next.map((w) => "• " + w).join("\n") : "لا توجد كلمات ممنوعة.") + warn };
 }
+// ===== حظر ملصق أو حزمة أو رسالة: المالك يرد عليها «احظر الملصق / الحزمة / الرسالة» =====
+// لازم الاسم صريح، حتى «احظره» يبقى أمر كتم مثل ما هو
+type Blocked = { s: string[]; t: string[] };
+const fileOf = (x: any) => String((x?.sticker || x?.animation || x?.video || x?.voice || x?.video_note || x?.document || x?.audio || x?.photo?.at(-1))?.file_unique_id || "");
+function blockCmd(t: string) {
+  const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "");
+  const add = /^(?:احظر|احضر|امنع) (?:لي )?(?:(?:هذا|هاي|هذه|ها) )?(?:ال)?(ملصق|ستيكر|حزمه|رساله|صوره|متحركه)$/.exec(n);
+  if (add) return { op: "add", what: add[1] };
+  const del = /^(?:افتح|فك|الغ|الغي|شيل|ارفع) (?:(?:ال)?(?:حظر|حضر|منع) )?(?:عن )?(?:ال)?(ملصقات|رسايل|رسائل|رساءل)(?: (?:ال)?(?:محظوره|ممنوعه))?$/.exec(n);
+  if (del) return { op: "clear", what: del[1] === "ملصقات" ? "s" : "t" };
+  return null;
+}
+function blockKey(what: string, x: any): { k: "s" | "t"; v: string } | null {
+  if (what === "حزمه") return x?.sticker?.set_name ? { k: "s", v: "set:" + x.sticker.set_name } : null;
+  const id = fileOf(x); if (id) return { k: "s", v: id };
+  const v = nrm(String(x?.text || x?.caption || "")); return v.length >= 3 ? { k: "t", v } : null;
+}
+function blockHit(m: any, L: Blocked) {
+  const id = fileOf(m), set = m?.sticker?.set_name;
+  if ((id && L.s.includes(id)) || (set && L.s.includes("set:" + set))) return true;
+  const t = nrm(String(m?.text || m?.caption || ""));
+  return !!t && L.t.some((b) => t === b || (b.length >= 15 && t.includes(b)));
+}
+// يرجع true إذا الرسالة خلصت هنا (أمر حظر، أو انمسحت)
+async function onBlock(m: any) {
+  if (!["group", "supergroup"].includes(m?.chat?.type) || !m.from?.id) return false;
+  if (m.sender_chat && m.sender_chat.id === m.chat.id) return false;
+  const c = blockCmd(String(m.text || "")), media = !!fileOf(m); if (!c && !media && !m.text && !m.caption) return false;
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "blocked_items"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  if (S.private_group !== String(m.chat.id)) return false;
+  let L: Blocked = { s: [], t: [] }; try { L = { ...L, ...JSON.parse(S.blocked_items || "{}") }; } catch { /* قائمة تالفة: ما نمسح شي */ }
+  if (!c && !blockHit(m, L)) return false;
+  const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle(), owner = a?.role === "owner";
+  const del = async (id: number) => { const d: any = await tgApi("deleteMessage", { chat_id: m.chat.id, message_id: id }); if (!d?.ok) console.error("edu block", d?.description); return !!d?.ok; };
+  if (!owner) { if (!c && blockHit(m, L)) { await del(m.message_id); return true; } return false; }
+  if (!c) return false;
+  const tell = (text: string) => tgApi("sendMessage", { chat_id: m.from.id, text });
+  const save = async () => !(await db.from("settings").upsert({ key: "blocked_items", value: JSON.stringify(L) }, { onConflict: "key" })).error;
+  if (c.op === "clear") { L[c.what as "s" | "t"] = []; await tell((await save()) ? (c.what === "s" ? "✅ انفتحت كل الملصقات والوسائط المحظورة." : "✅ انفتحت كل الرسائل المحظورة.") : "⚠️ ما انحفظ، عيد الأمر."); await del(m.message_id); return true; }
+  const r = m.reply_to_message, key = r ? blockKey(c.what!, r) : null;
+  if (!key) { await tell("⚠️ رد على الملصق أو الرسالة الي تريد تحظرها. النص لازم 3 حروف أو أكثر."); return true; }
+  if (!L[key.k].includes(key.v)) L[key.k] = [...L[key.k], key.v].slice(-100);
+  if (!(await save())) { await tell("⚠️ ما انحفظ، عيد الأمر."); return true; }
+  const gone = await del(r.message_id); await del(m.message_id);
+  await tell("🚫 انحظرت. أي واحد يدزها تنمسح تلقائياً." + (gone ? "" : "\n⚠️ ما كدرت أمسحها، تأكد من صلاحية «حذف الرسائل».") + "\nللفتح اكتب بالكروب: " + (key.k === "s" ? "افتح الملصقات" : "افتح الرسائل"));
+  return true;
+}
 // يرجع true إذا الرسالة خلصت هنا (أمر كلمات، أو انمسحت)
 async function onWords(m: any, t: string, edited = false) {
   if (!["group", "supergroup"].includes(m?.chat?.type)) return false;
@@ -1812,7 +1859,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onDakhil(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onDakhil(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -1920,6 +1967,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.quiz) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ quiz: await onQuiz({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.quiz), true) }); }
     if (body.action === "chat_test" && body.note) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ note: await onNote({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1, reply_to_message: { message_id: 2, text: "x" } }, String(body.note), true) }); }
     if (body.action === "chat_test" && body.game) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ game: await onGame({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.game), true) }); }
+    if (body.action === "chat_test" && body.block) { const { cmd, target, next } = body.block as any, c = blockCmd(String(cmd || "")), key = c?.op === "add" ? blockKey(c.what!, target) : null, L: Blocked = { s: [], t: [] }; if (key) L[key.k].push(key.v); return json({ cmd: c, key, hit: blockHit(next || {}, L), mute: !!parseMute(String(cmd || "")) }); }
     if (body.action === "chat_test" && body.dakhil) return json({ dakhil: dkhSim() });
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ

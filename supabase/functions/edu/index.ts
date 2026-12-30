@@ -1314,6 +1314,31 @@ async function fireRems() {
     if (!d?.ok) console.error("edu rem", d?.description);
   }
 }
+// ===== «اختبرنا»: سؤال اختيار من محاضرة حقيقية بشكل استفتاء (quiz) =====
+async function onQuiz(m: any, t: string, dry = false): Promise<any> {
+  if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
+  const c = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:سوي(?:لنا|لي)? |اريد |انطينا |طينا )?(?:كويز|اختبرني|اختبرنا)(?: (.{0,60}))?$/.exec(nrm(t));
+  if (!c) return false;
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  if (pg !== String(m.chat.id) || !GEMINI_KEY) return false;
+  if (!dry && !(await claim("quiz_at", 3 * 60))) return true; // سؤال واحد بكل ٣ دقايق
+  const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  const words = String(c[1] || "").split(" ").map((w) => w.replace(/^(?:ب|ال|بال)/, "")).filter((w) => w.length >= 3 && !["ماده", "محاضره", "سوال"].includes(w));
+  const all = (await lectures()).filter((l) => l.sum), pick = words.length ? all.filter((l) => words.some((w) => nrm(l.subject + " " + l.title).includes(w))) : all;
+  if (!pick.length) { if (dry) return { none: words }; await say("ما لكيت محاضرة ملخصة بهالاسم، جرب: اختبرنا برمجة"); return true; }
+  const l = pick[Math.floor(Math.random() * pick.length)];
+  const { data: st } = await db.from("study").select("summary, points, terms").eq("post_id", l.id).eq("status", "ok").maybeSingle();
+  const r = await gem("اكتب سؤال اختيار من متعدد واحد من هالمحاضرة، بمستوى طالب أول جامعة. رجع JSON فقط: {\"q\":\"السؤال\",\"options\":[\"أ\",\"ب\",\"ج\",\"د\"],\"correct\":رقم الجواب الصحيح من 0 إلى 3,\"why\":\"سبب قصير\"}. السؤال بالعربي والمصطلحات بالإنكليزي. خيار واحد بس صحيح. السؤال أقل من 250 حرف وكل خيار أقل من 90 والسبب أقل من 180. لا تخترع شي مو بالمحاضرة.",
+    [{ role: "user", parts: [{ text: JSON.stringify(st || {}).slice(0, 6000) }] }], { temp: 0.7, max: 900, json: true }), j = flash(r.text || "");
+  const opts = Array.isArray(j?.options) ? j.options.map((x: any) => String(x).trim().slice(0, 100)) : [];
+  if (!j?.q || opts.length !== 4 || new Set(opts).size !== 4 || !Number.isInteger(j.correct) || j.correct < 0 || j.correct > 3) { console.error("edu quiz", r.error || "bad json"); if (dry) return { bad: r.error || r.text }; await say("ما ضبط السؤال، جرب بعد شوية"); return true; }
+  const correct = opts[j.correct]; opts.sort(() => Math.random() - 0.5); // حتى ما يصير الصح دائماً بنفس المكان
+  const poll = { chat_id: m.chat.id, question: ("📝 " + l.subject + ": " + j.q).slice(0, 300), options: opts.map((text: string) => ({ text })), type: "quiz", correct_option_ids: [opts.indexOf(correct)], explanation: String(j.why || "").slice(0, 200), is_anonymous: false, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } };
+  if (dry) return { poll };
+  const d: any = await tgApi("sendPoll", poll);
+  if (!d?.ok) console.error("edu quiz", d?.description);
+  return true;
+}
 async function onTomReply(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   if (/^(?:يا بوت |بوت )?(?:اسال|اسئل) عن باجر$/.test(nrm(t))) { if ((await ownerIds()).includes(Number(m.from.id))) await askTomorrow(true); return true; }
@@ -1489,7 +1514,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -1593,6 +1618,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.sim) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value, m = { chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, t = String(body.sim); return json({ react: await onReact(m, t, true), nudge: (await onNudge(m, t, true)) || null }); }
     if (body.action === "chat_test" && body.task) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ task: await onTask({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.task), true) }); }
     if (body.action === "chat_test" && body.rem) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ rem: await onRem({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.rem), true) }); }
+    if (body.action === "chat_test" && body.quiz) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ quiz: await onQuiz({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.quiz), true) }); }
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه
     if (body.action === "chat_test" && body.order) return json({ called: CALLED.test(nrm(String(body.order))), order: await order(String(body.order), !!body.replying) }); // تصنيف الأمر بدون تنفيذ
     if (body.action === "chat_test" && body.tom) return json(await draftAdd("ضيف " + String(body.tom))); // فحص فهم الرد بدون نشر

@@ -739,7 +739,7 @@ const HONOR = /(?:^| )(?:و|ب|ل|ع)?(?:كسمك|كسم|كس|عيري|عير|ا
 const honorAt = (n: string, atBot: boolean) => HONOR.test(n) && atBot;
 const DEFY = /غصب(?:ا|ن)? ?(?:ما )?(?:عليك|عنك)/;
 // بدايات المشكلة بدون فشار، والحچي عن المالك أو البوت: تخلي Gemini يشوف السالفة
-const TENSE = /احترم|لا تغلط|تغلط عليه|تجاوز|خط(?:وط)? (?:ال)?حمر|تعارك|عركه|تهدد|منو انت|تستهز|زعلت|زعلان|غلطان|جذاب|كذاب|مغرور|غرور|اسكت|انجب|انلصم|عيب عليك|لا تتدخل|مو شغلك|شعليك|حدك/;
+const TENSE = /احترم|لا تغلط|تغلط عليه|تجاوز|خط(?:وط)? (?:ال)?حمر|تعارك|عركه|تهدد|منو انت|تستهز|زعلت|زعلان|غلطان|جذاب|كذاب|مغرور|غرور|اسكت|انجب|انلصم|عيب عليك|لا تتدخل|مو شغلك|شعليك|حدك|قليل (?:ال)?ادب|طاح حظ|ازرب|(?:^| )(?:كل )?تبن(?: |$)/;
 const ABOUT = /حسين(?! لؤي)|(?:^| )(?:و|ل|ب|ع|عل|هال)?(?:ال)?(?:بوت|بوصله)(?=$| |ك|كم|ه)/;
 const JUDGE_SYS = `أنت مراقب كروب طلاب عراقيين. تقرا آخر الرسائل، والرسالة المطلوب تقييمها معلمة بـ «>>». رجّع JSON فقط: {"swore":false,"ird":false,"level":0,"say":"","coach":"","defend":"","about":"","trouble":""}.
 swore: true إذا الرسالة المعلمة بيها فشار أو شتيمة موجهة لطالب ثاني. مو فشار: المزح الخفيف مثل «ولك» و«غبي» بين الأصدقاء، وكلمة بريئة تشبه الفشار، ونقل كلام غيره، والفشار على البوت أو على شي مو شخص.
@@ -1304,8 +1304,8 @@ async function onReact(m: any, t: string) {
 }
 async function onNudge(m: any, t: string) {
   if (m.reply_to_message || m.forward_origin || m.forward_date || m.sender_chat || t.length < 8 || t.length > 400 || /@\w{4,}/.test(t)) return;
-  const stuck = STUCK.test(nrm(t)), n = nrm(t);
-  if (!stuck && (t.length < 20 || Math.random() > 0.04 || TENSE.test(n) || HOT.test(n) || SWEAR.test(n) || PRIVATE_RE.test(t))) return;
+  const stuck = STUCK.test(nrm(t)), n = nrm(t), ask = !stuck && isSched(t) && /[؟?]|(?:^| )(?:شنو|وين|شوكت|يمته|بيش|اكو|عدنا|عدنه)(?: |$)/.test(n) && !HOT.test(n) && !SWEAR.test(n) && !PRIVATE_RE.test(t);
+  if (!stuck && !ask && (t.length < 20 || Math.random() > 0.04 || TENSE.test(n) || HOT.test(n) || SWEAR.test(n) || PRIVATE_RE.test(t))) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "chat_off", "blocked_words"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
   if (S.private_group !== String(m.chat.id) || S.chat_off === "1" || !GEMINI_KEY || (await ownerIds()).includes(Number(m.from.id))) return;
   const since = new Date().toISOString();
@@ -1313,9 +1313,10 @@ async function onNudge(m: any, t: string) {
   const { count } = await db.from("group_msgs").select("id", { count: "exact", head: true }).eq("reply_uid", m.from.id).gte("created_at", since);
   if (count) return;
   const { count: busy } = await db.from("group_msgs").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 90e3).toISOString());
-  if ((busy || 0) >= 8 || !(await claim(stuck ? "nudge_at" : "free_at", stuck ? 20 * 60 : 3 * 3600))) return; // الكروب مشتعل: يسكت
+  if (ask) { const { count: others } = await db.from("group_msgs").select("id", { count: "exact", head: true }).neq("user_id", m.from.id).gte("created_at", since); if ((others || 0) >= 2) return; } // ناس دتحچي: يمكن جاوبوه بدون رد
+  if ((busy || 0) >= 8 || !(await claim(stuck ? "nudge_at" : ask ? "ask_at" : "free_at", stuck ? 20 * 60 : ask ? 15 * 60 : 3 * 3600))) return; // الكروب مشتعل: يسكت
   const { data: s } = await db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle();
-  const extra = (await memory(m.from.id, t).catch(() => "")) + "\n\nمهم: هذا الطالب ما ناداك. " + (stuck ? "مبين دايخ أو محتاج ومحد رد عليه: ادخل بجملة أو جملتين تفيده بيهن." : "شارك بالسالفة مثل واحد من الكروب بجملة قصيرة وحدة، بس إذا عندك شي حلو أو مفيد صدك.") + " إذا ما عندك شي مفيد صدك أو السالفة ما تحتاجك، اكتب - بس.";
+  const extra = (await memory(m.from.id, t).catch(() => "")) + "\n\nمهم: هذا الطالب ما ناداك. " + (ask ? "سأل عن الدوام أو الواجب أو الامتحان ومحد جاوبه: جاوبه باختصار من «المعلومات» بس. إذا الجواب مو موجود بيها اكتب - بس." : stuck ? "مبين دايخ أو محتاج ومحد رد عليه: ادخل بجملة أو جملتين تفيده بيهن." : "شارك بالسالفة مثل واحد من الكروب بجملة قصيرة وحدة، بس إذا عندك شي حلو أو مفيد صدك.") + " إذا ما عندك شي مفيد صدك أو السالفة ما تحتاجك، اكتب - بس.";
   const r = await chatAI(t, "", String(s?.grp || ""), [], false, false, extra);
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ }
   if (!r.text || r.text.replace(/[-–—\s.]/g, "").length < 3 || (words.length && hasWord(r.text, words))) return;

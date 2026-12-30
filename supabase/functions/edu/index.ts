@@ -866,7 +866,8 @@ async function onWatch(m: any, t: string) {
   }
   const ird = sure || j.ird === true, swore = j.swore === true, defend = isBoss || ird ? "" : clean(j.defend);
   const reply = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
-  if (defend) { await reply(defend); await mirror(m, t, defend); }
+  const chatAnswers = m.reply_to_message?.from?.id === BOT_ID || CALLED.test(nrm(t));
+  if (defend) { if (!chatAnswers) { await reply(defend); await mirror(m, t, defend); } }
   else if (!ird && !swore && Number(j.level) >= 1 && clean(j.say) && await claim("say_at", 180)) { await tgApi("sendMessage", { chat_id: m.chat.id, text: clean(j.say) }); await mirror(m, t, clean(j.say)); }
   if (!ird && !swore) return;
   const { data: adm } = await db.from("admins").select("tg_id"); if ((adm || []).some((a: any) => Number(a.tg_id) === uid)) return; // المشرفين ما ينذرون ولا ينكتمون
@@ -2225,6 +2226,11 @@ async function onChat(m: any, t: string) {
     if (gm?.length) { if (await claim("secret_at", 20)) await tgApi("sendMessage", { chat_id: m.chat.id, text: "هذا سر اللعبة، ما أگوله لأحد 😄", reply_parameters: { message_id: m.message_id } }); return; }
   }
   if (S.chat_off === "1" || !GEMINI_KEY) return;
+  const toMe = m.reply_to_message?.from?.id === BOT_ID;
+  if (isPoke(t, toMe) && !(await ownerIds()).includes(Number(m.from.id))) {
+    const { data: p } = await db.from("mod_msgs").select("text, reply_uid").eq("user_id", m.from.id).gte("created_at", new Date(Date.now() - 10 * 60e3).toISOString()).limit(100);
+    if (pokeAct((p || []).filter((r: any) => isPoke(String(r.text), Number(r.reply_uid) === BOT_ID)).length)) return;
+  }
   const day = new Date(Date.now() - 86400e3).toISOString(), min = Date.now() - 60e3;
   const { data: rows } = await db.from("bot_chat").select("user_id, q, a, created_at").gte("created_at", day).order("id", { ascending: false }).limit(400);
   const all = rows || [], mine = all.filter((r: any) => r.user_id === m.from.id), last = (l: any[]) => l.filter((r) => Date.parse(r.created_at) > min).length;

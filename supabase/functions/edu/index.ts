@@ -1323,6 +1323,26 @@ async function mapDoc(user: any, P: any) {
   return r?.ok ? { ok: true } : { error: "ما وصل الملف، تأكد إنك فاتح البوت", status: 502 };
 }
 
+// نسخة من جمل الطلاب المخزونة لقناة المحادثات الخاصة، وبعد ما توصل تنمسح من المخزن
+async function archiveExamples() {
+  const { data: st } = await db.from("settings").select("value").eq("key", "chat_channel").maybeSingle(), ch = String(st?.value || "").trim();
+  if (!/^-100\d+$/.test(ch)) return { error: "no private channel" };
+  const rows: any[] = [];
+  for (let i = 0; i < 20; i++) {
+    const { data, error } = await db.from("bot_examples").select("id, q, a").eq("by_owner", false).order("id").range(i * 1000, i * 1000 + 999);
+    if (error) return { error: error.message };
+    rows.push(...(data || [])); if ((data || []).length < 1000) break;
+  }
+  if (!rows.length) return { sent: 0 };
+  const fd = new FormData();
+  fd.append("chat_id", ch); fd.append("disable_notification", "true"); fd.append("caption", "🗄 أرشيف سوالف الكروب (بدون أسماء): " + rows.length + " رد. انشال من مخزن البوت.");
+  fd.append("document", new Blob([rows.map((r) => JSON.stringify({ q: r.q, a: r.a })).join("\n")], { type: "text/plain" }), "group-chat-" + new Date().toISOString().slice(0, 10) + ".jsonl");
+  const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`, { method: "POST", body: fd }).then((x) => x.json()).catch(() => null);
+  if (!r?.ok) return { error: String(r?.description || "send failed").slice(0, 150) };
+  const { error } = await db.from("bot_examples").delete().eq("by_owner", false).lte("id", rows[rows.length - 1].id);
+  return error ? { error: error.message, sent: rows.length } : { sent: rows.length, deleted: true };
+}
+
 async function onUpdate(u: any) {
   if (u?.edited_message) { try { await onWords(u.edited_message, String(u.edited_message.text || "").trim(), true); } catch (e) { console.error(e); } return; } // تعديل الرسالة لإضافة كلمة ممنوعة
   if (u?.message) { try { await onMsg(u.message); } catch (e) { console.error(e); } return; }
@@ -1353,7 +1373,7 @@ Deno.serve(async (req) => {
   }
   let body: any = {};
   try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
-  if (["send", "ask", "report", "resend", "auto", "whinfo", "setwh", "reask", "words", "chat_test", "dm"].includes(body.action)) {
+  if (["send", "ask", "report", "resend", "auto", "whinfo", "setwh", "reask", "words", "chat_test", "dm", "archive_examples"].includes(body.action)) {
     const { data: s } = await db.from("settings").select("value").eq("key", "sync_secret").maybeSingle();
     if (!s?.value || body.secret !== s.value) return json({ error: "unauthorized" }, 401);
     if (body.action === "ask") return json({ ok: true, ...(await askAll()) });
@@ -1381,6 +1401,7 @@ Deno.serve(async (req) => {
       let kb: any;
       if (body.invite) { const { data: pg } = await db.from("settings").select("value").eq("key", "private_group").maybeSingle(), l: any = await tgApi("createChatInviteLink", { chat_id: pg?.value, member_limit: 1, expire_date: Math.floor(Date.now() / 1000) + 7 * 86400 }); if (!l?.ok) return json({ ok: false, error: l?.description }); kb = { inline_keyboard: [[{ text: "الدخول إلى المجموعة", url: l.result.invite_link }]] }; }
       const r: any = await tgApi("sendMessage", { chat_id: Number(body.id), text: String(body.text || "").slice(0, 2000), ...(kb ? { reply_markup: kb } : {}) }); return json({ ok: !!r?.ok, error: r?.description }); } // رسالة خاصة لعضو بطلب المالك
+    if (body.action === "archive_examples") return json(await archiveExamples());
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
     if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(digest().catch((e) => console.error("edu digest", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });

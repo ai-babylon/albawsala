@@ -1491,18 +1491,27 @@ async function onGame(m: any, t: string, dry = false): Promise<any> {
   const n = nrm(t), bare = n.replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "");
   const DICE: Record<string, string> = { "نرد": "🎲", "زار": "🎲", "سهم": "🎯", "سله": "🏀", "طوبه": "⚽", "بولنك": "🎳" };
   const menu = /^(?:العاب|لعبه|خلي نلعب|نلعب)[؟?]?$/.test(bare), dice = DICE[bare], rps = /^(حجره|ورقه|مقص)$/.exec(bare), riddle = /^(?:حزوره|حزوره مصطلح|لغز)$/.test(bare), wyr = /^(?:لو خيروك|خيرونا|خيرني)$/.test(bare);
-  if (!menu && !dice && !rps && !riddle && !wyr) return false;
+  const pm = /^\s*(?:(?:يا )?(?:بوت|بوصلة|البوصلة)[ ،,]+)?(?:استفتاء|تصويت)\s*[:：]\s*([^؟?\n]{3,250}[؟?]?)\s*([\s\S]+)$/.exec(t);
+  const opts = pm ? [...new Set(pm[2].split(/[،,\n]+/).map((x) => x.trim()).filter(Boolean))] : [];
+  const vote = !!pm && opts.length >= 2 && opts.length <= 10 && opts.every((x) => x.length <= 100) && !SWEAR.test(n) && !HOT.test(n);
+  if (!menu && !dice && !rps && !riddle && !wyr && !vote) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   if (!dry && !(await claim("game_at", 20))) return true; // ما يغرك الكروب
   const rp = { message_id: m.message_id, allow_sending_without_reply: true };
   const say = async (text: string) => { if (dry) return text; await tgApi("sendMessage", { chat_id: m.chat.id, text, reply_parameters: rp }); return true; };
   const rnd = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
-  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
+  if (menu) return say("🎮 الألعاب:\n\n• الدخيل — لعبة جماعية، واحد ما يعرف السالفة (٣ لاعبين وفوگ)\n• لو خيروك — استفتاء للكل\n• استفتاء: السؤال؟ خيار، خيار\n• حزورة — خمن المصطلح من معناه\n• حجرة / ورقة / مقص — تلعب وياي\n• نرد / سهم / سلة / طوبة / بولنك — جرب حظك");
   if (dice) { if (dry) return { dice }; await tgApi("sendDice", { chat_id: m.chat.id, emoji: dice, reply_parameters: rp }); return true; }
   if (rps) {
     const H = ["حجره", "ورقه", "مقص"], SHOW = ["🪨 حجرة", "📄 ورقة", "✂️ مقص"], me = rnd(3), you = H.indexOf(rps[1]);
     return say(SHOW[me] + "\n" + (me === you ? "تعادل، عيدها 😄" : (you - me + 3) % 3 === 1 ? "فزت عليّ 👏" : "فزت عليك 😎"));
+  }
+  if (vote) {
+    const poll = { chat_id: m.chat.id, question: "📊 " + pm![1].trim(), options: opts.map((text) => ({ text })), is_anonymous: false, reply_parameters: rp };
+    if (dry) return { poll };
+    const d: any = await tgApi("sendPoll", poll); if (!d?.ok) console.error("edu vote", d?.description);
+    return true;
   }
   if (wyr) {
     const q = WYR[rnd(WYR.length)], poll = { chat_id: m.chat.id, question: "🤔 لو خيروك:", options: q.map((text) => ({ text })), is_anonymous: false, reply_parameters: rp };

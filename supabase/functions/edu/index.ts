@@ -526,10 +526,10 @@ async function askApp(q: string, hist: any[], ids: any[]): Promise<string> {
   const webToken = body + "." + b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(body))));
   try {
     const history = hist.slice(-1).flatMap((h: any) => [{ r: "q", t: String(h.q) }, { r: "a", t: String(h.a).slice(0, 900) }]);
-    const r = await fetch(ASK_APP, { method: "POST", signal: AbortSignal.timeout(30000), headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "ask", initData: "", webToken, payload: { q: q.slice(0, 600), post_ids: ids.slice(0, 12), history } }) });
+    const r = await fetch(ASK_APP, { method: "POST", signal: AbortSignal.timeout(30000), headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "ask", initData: "", webToken, payload: { q: q.slice(0, 600) + "\n(الجواب لكروب تلي: بدون ترحيب، مختصر، بحد 8 أسطر)", post_ids: ids.slice(0, 12), history } }) });
     const j: any = await r.json();
     if (j?.error) console.error("edu ask", String(j.error).slice(0, 150));
-    return String(j?.answer || "");
+    return String(j?.answer || "").replace(/^\s*(?:هلا|أهلا|اهلا|يا هلا|مرحبا)[^\n!.]{0,30}[!.]\s*/, "");
   } catch (e) { console.error("edu ask", String(e).slice(0, 100)); return ""; }
 }
 async function explain(q: string, hist: any[], lecs: Lec[]) {

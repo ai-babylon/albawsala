@@ -1614,7 +1614,7 @@ const DKH: Record<string, string[]> = {
   "تكنولوجيا": ["الموبايل", "الحاسبة", "الشاحن", "السماعة", "الكاميرا", "الإنترنت", "الكيبورد", "كلمة المرور", "الشاشة", "الباوربانك"],
   "حيوانات": ["الجمل", "البزون", "الديك", "الحوت", "الزرافة", "السلحفاة", "النحلة", "الصقر", "الخروف", "القرد"],
 };
-type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; stop?: number[]; left?: string; n: number };
+type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; stop?: number[]; left?: string; won?: boolean; n: number };
 const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const DKQ = ["تلگاه بالبيت؟", "شفته هالأسبوع؟", "تحبه؟", "هو أكبر من الإنسان؟", "تحتاجه كل يوم؟", "إله صوت؟", "إله ريحة؟", "تگدر تشيله بإيدك؟", "يفيدك؟", "يكثر بالليل؟", "ينوكل؟", "تخاف منه؟"];
@@ -1647,7 +1647,7 @@ function dkhFace(g: Dkh, id: string): { text: string; kb: any[][]; end?: string;
 // خطوة وحدة: ترجع رسالة التنبيه للضاغط، وتغير الحالة إذا لازم
 function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss: boolean): { toast?: string; changed?: boolean; end?: string; quiet?: boolean } {
   const me = g.p.findIndex((x) => x.id === uid), lead = uid === g.by || boss;
-  const finish = (won: boolean, why: string) => { g.phase = "done"; return { changed: true, end: "🏁 " + why + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\n" + (won ? "فاز الدخيل 😎" : "فازوا أهل السالفة 👏") + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; };
+  const finish = (won: boolean, why: string) => { g.phase = "done"; g.won = won; return { changed: true, end: "🏁 " + why + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\n" + (won ? "فاز الدخيل 😎" : "فازوا أهل السالفة 👏") + "\n\nلعبة جديدة؟ اكتبوا: الدخيل\nالنقاط: ترتيب اللعبة" }; };
   const tally = () => { const c = g.p.map((_, k) => Object.values(g.votes || {}).filter((v) => v === k).length), top = Math.max(...c), win = c.indexOf(top);
     g.caught = !!top && c.filter((x) => x === top).length === 1 && win === g.out;
     g.phase = "guess"; g.opts = shuffle([g.word!, ...shuffle(DKH[g.cat!].filter((w) => w !== g.word)).slice(0, 5)]); return { changed: true }; };
@@ -1680,6 +1680,12 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   if (act === "g") { if (g.phase !== "guess") return {}; if (me !== g.out) return { toast: "بس الدخيل يختار" }; const ok = g.opts![i] === g.word; return finish(ok || !g.caught, (g.caught ? "انكشف الدخيل" : "ما انكشف الدخيل") + (ok ? "، وعرف الكلمة ✔️" : "، وخمن غلط: " + (g.opts![i] || ""))); }
   return {};
 }
+function dkhRank(games: Dkh[]): string {
+  const pts = new Map<number, { name: string; n: number }>(), add = (x: { id: number; name: string }, n: number) => pts.set(x.id, { name: x.name, n: (pts.get(x.id)?.n || 0) + n });
+  for (const g of games) { if (g.won === undefined || g.out === undefined) continue; g.p.forEach((x, i) => { if (g.won ? i === g.out : i !== g.out) add(x, g.won ? 2 : 1); }); }
+  const top = [...pts.values()].sort((a, b) => b.n - a.n).slice(0, 10);
+  return top.length ? "🏆 ترتيب لعبة «الدخيل»\n\n" + top.map((x, i) => (["🥇", "🥈", "🥉"][i] || i + 1 + ".") + " " + x.name + ": " + x.n).join("\n") + "\n\nالدخيل الي يفوز ياخذ نقطتين، وإذا انكشف كل واحد من الباقين نقطة." : "بعد ماكو نقاط. العبوا «الدخيل» للنهاية وارجعوا اسألوا.";
+}
 function dkhAsk(t: string): "game" | "join" | "new" | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/ يا (?:بوت|بوصله)$/, "").trim();
   if (n.length > 60) return null;
@@ -1691,9 +1697,11 @@ async function onDakhil(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const ask = dkhAsk(t), inGame = m.reply_to_message?.from?.id === BOT_ID && /^(?:🕵️|🎬|🗳️|🎯|🎭|🌙|🌞)/.test(String(m.reply_to_message?.text || ""));
   const done = /^(?:يلا+ )?(?:اني )?كملت(?: السوال| سوالي)?$/.test(nrm(t));
-  if (!ask && !inGame && !done) return false;
+  const rank = /^(?:(?:يا )?(?:بوت|بوصله) )?(?:ترتيب|نقاط) (?:ال)?(?:لعبه|دخيل)$/.test(nrm(t));
+  if (!ask && !inGame && !done && !rank) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
+  if (rank) { const { data: all } = await db.from("bot_drafts").select("body").like("id", "bra%").not("body->>won", "is", null).order("created_at", { ascending: false }).limit(500); await tgApi("sendMessage", { chat_id: m.chat.id, text: dkhRank((all || []).map((r: any) => r.body as Dkh)) }); return true; }
   if (done) {
     const { data: cur } = await db.from("bot_drafts").select("id, body").like("id", "bra%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).eq("body->>phase", "talk").order("created_at", { ascending: false }).limit(1);
     if (!cur?.length) return false;
@@ -1754,6 +1762,7 @@ function dkhSim() {
   const h: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 3, votes: {}, q: 0, n: 0 };
   const kick = (uid: number) => { const o = dkhStep(h, "k", uid, "x", -1, false); log.push({ act: "k", uid, toast: o.toast, left: h.p.map((x) => x.id), out: h.p[h.out!]?.id, q: h.q, phase: h.phase, end: o.end }); };
   kick(3); kick(1); kick(1);
+  log.push({ rank: dkhRank([g]) });
   const c: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 1, votes: {}, q: 0, n: 0 };
   const r: Dkh = { chat: 0, by: 1, p: [1, 2, 3, 4].map((x) => ({ id: x, name: "لاعب" + x })), phase: "talk", cat: "أكلات", word: "دولمة", out: 3, votes: {}, q: 0, n: 0 };
   for (const [act, u] of [["k", 1], ["j", 2], ["j", 2]] as [string, number][]) { const o = dkhStep(r, act, u, "لاعب" + u, -1, false); log.push({ act, uid: u, toast: o.toast, players: r.p.map((x) => x.id), out: r.p[r.out!]?.id, note: r.left }); }

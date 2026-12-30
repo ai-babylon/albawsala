@@ -1240,9 +1240,9 @@ async function onTask(m: any, t: string, dry = false): Promise<any> {
   const who = dry ? { admin: true, grp: "A", name: "مشرف" } : await tomWho(m.from.id); if (!who.admin) return false;
   const all = pend ? pend.body.task + "\n" + t : t, lab = /عملي|لاب|مختبر|معمل/.test(nrm(all));
   const d = await draftAdd("ضيف " + all + (lab && who.grp && !/(?:كروب|مجموعه) ?[ab]|\b[AB]\b/i.test(all) ? " لكروب " + who.grp : ""));
-  if (d.none || d.body?.kind === "announcement") return false;
+  if (d.none || d.body?.kind === "announcement") return dry ? { skip: d.none ? "none" : "announcement" } : false;
   const say = (text: string) => tgApi("sendMessage", { chat_id: m.chat.id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
-  const b: any = d.body, miss = !b ? "اليوم والساعة" : !b.subject_id ? "المادة" : "";
+  const b: any = d.body, miss = !b ? (/اليوم والساعة/.test(d.ask || "") ? "اليوم والساعة" : /الساعة غير/.test(d.ask || "") ? "الساعة" : /اليوم غير/.test(d.ask || "") ? "اليوم" : "اليوم والساعة") : !b.subject_id ? "المادة" : "";
   if (miss) {
     if (/غير مذكور|الموعد مضى|بعيد جدا/.test(nrm(d.ask || "")) && /مضى|بعيد/.test(nrm(d.ask || ""))) return false;
     if (dry) return { ask: miss };

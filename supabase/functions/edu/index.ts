@@ -1274,6 +1274,24 @@ async function mirror(m: any, said: string, reply: string) {
   const d: any = await tgApi("sendMessage", { chat_id: ch, disable_notification: true, link_preview_options: { is_disabled: true }, text: ("👤 " + name + (who?.grp ? " (" + who.grp + ")" : "") + ":\n" + said.slice(0, 1200) + "\n\n🤖 البوت:\n" + reply).slice(0, 4000) });
   if (!d?.ok) console.error("edu mirror", d?.description);
 }
+// تفاعل بإيموجي مثل البشر، بدون Gemini: أحياناً بس، ومرة كل 5 دقايق على الأكثر
+const REACTS: [RegExp, string][] = [
+  [/نجحت|عبرت المادة|خلصت (?:ال)?(?:امتحان|مشروع|واجب)|مبروك|اشتغل (?:ال)?كود/, "🎉"],
+  [/(?:شكرا|تسلم|عاشت ايدك|ما قصرت|رحم الله والديك)/, "❤"],
+  [/هه{3,}|خخ{3,}/, "😁"],
+  [/الله يرحم|البقاء لله|تمرضت|مريض هواي/, "🙏"],
+];
+function reactionFor(n: string): string {
+  return TENSE.test(n) || HOT.test(n) || SWEAR.test(n) ? "" : REACTS.find(([re]) => re.test(n))?.[1] || "";
+}
+async function onReact(m: any, t: string) {
+  const e = t && !m.from?.is_bot && !m.sender_chat ? reactionFor(nrm(t)) : "";
+  if (!e || Math.random() > 0.35) return;
+  const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "chat_off"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
+  if (S.private_group !== String(m.chat.id) || S.chat_off === "1" || !(await claim("react_at", 5 * 60))) return;
+  const d: any = await tgApi("setMessageReaction", { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: "emoji", emoji: e }] });
+  if (!d?.ok) console.error("edu react", d?.description);
+}
 async function onNudge(m: any, t: string) {
   if (m.reply_to_message || m.forward_origin || m.forward_date || m.sender_chat || t.length < 8 || t.length > 400) return;
   const stuck = STUCK.test(nrm(t)), n = nrm(t);
@@ -1347,7 +1365,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x) return; await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);

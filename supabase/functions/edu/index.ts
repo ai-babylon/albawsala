@@ -1689,8 +1689,8 @@ function dkhRank(games: Dkh[]): string {
 }
 function gamesHelp(t: string): string | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").trim();
-  return /^(?:ال)?العاب$|^شنو (?:ال)?العاب(?: (?:العدك|الي عندك|عندك))?$|^(?:شرح|قوانين) (?:ال)?(?:العاب|لعبه|دخيل|مافيا)$|^(?:شلون|كيف) (?:نلعب|العب|تنلعب)(?: (?:ال)?(?:دخيل|مافيا|لعبه))?$/.test(n)
-    ? "🎮 الألعاب\n\n🕵️ الدخيل (اكتب: الدخيل) — ٣ أو أكثر\nالكل يعرف الكلمة إلا واحد. اسألوا أسئلة جوابها نعم أو لا، وبعدين صوتوا منو الدخيل. الدخيل يحاول يعرف الكلمة.\n\n🎭 المافيا (اكتب: مافيا) — ٤ أو أكثر\nبالليل المافيا تختار ضحية، وبالنهار تصوتون منو المافيا.\n\nدورك السري: زر «شوف دوري».\nالنقاط: ترتيب اللعبة\nالإلغاء: زر «إلغاء اللعبة بالتصويت»" : null;
+  return /^(?:ال)?العاب$|^شنو (?:ال)?العاب(?: (?:العدك|الي عندك|عندك))?$|^(?:شرح|قوانين) (?:ال)?(?:العاب|لعبه|دخيل|مافيا|ذيب)$|^(?:شلون|كيف) (?:نلعب|العب|تنلعب)(?: (?:ال)?(?:دخيل|مافيا|ذيب|لعبه))?$/.test(n)
+    ? "🎮 الألعاب\n\n🕵️ الدخيل (اكتب: الدخيل) — ٣ أو أكثر\nالكل يعرف الكلمة إلا واحد. اسألوا أسئلة جوابها نعم أو لا، وبعدين صوتوا منو الدخيل. الدخيل يحاول يعرف الكلمة.\n\n🎭 المافيا (اكتب: مافيا) — ٤ أو أكثر\nبالليل المافيا تختار ضحية، وبالنهار تصوتون منو المافيا.\n\n🐺 الذيب (اكتب: الذيب) — ٤ أو أكثر\nمثل المافيا بس بالقرية: ذياب، حكيمة، عرّاف، وصياد.\n\nدورك السري: زر «شوف دوري».\nالنقاط: ترتيب اللعبة\nالإلغاء: زر «إلغاء اللعبة بالتصويت»" : null;
 }
 function dkhAsk(t: string): "game" | "join" | "new" | null {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/ يا (?:بوت|بوصله)$/, "").trim();
@@ -1779,43 +1779,46 @@ function dkhSim() {
   return log;
 }
 // لعبة المافيا: ليل (أدوار سرية بالأزرار) ثم نهار (تصويت)، لحد ما يفوز طرف
-type Maf = { chat: number; by: number; p: { id: number; name: string; role?: "m" | "d" | "t" | "c"; dead?: boolean }[]; phase: "join" | "night" | "day" | "done"; day: number; k?: Record<string, number>; save?: number; seen?: boolean; votes?: Record<string, number>; news?: string; stop?: number[]; n: number };
-const ROLE: Record<string, string> = { m: "🔪 مافيا", d: "💉 طبيب", t: "🔎 محقق", c: "🙂 مواطن" };
+type Maf = { chat: number; by: number; p: { id: number; name: string; role?: "m" | "d" | "t" | "h" | "c"; dead?: boolean }[]; phase: "join" | "night" | "day" | "done"; w?: boolean; aim?: number; day: number; k?: Record<string, number>; save?: number; seen?: boolean; votes?: Record<string, number>; news?: string; stop?: number[]; n: number };
+const TH = (g: { w?: boolean }) => g.w
+  ? { one: "ذيب", many: "الذياب", cmd: "الذيب", title: "🐺 لعبة «الذيب»", sleep: "القرية نامت", village: "القرية", role: { m: "🐺 ذيب", d: "🌿 الحكيمة", t: "🔮 العرّاف", h: "🏹 الصياد", c: "🧑‍🌾 من أهل القرية" } as Record<string, string>, saved: "الذياب هجمت بس الحكيمة أنقذت الضحية! 🌿" }
+  : { one: "مافيا", many: "المافيا", cmd: "مافيا", title: "🎭 لعبة «المافيا»", sleep: "المدينة نامت", village: "المدينة", role: { m: "🔪 مافيا", d: "💉 طبيب", t: "🔎 محقق", h: "🏹 صياد", c: "🙂 مواطن" } as Record<string, string>, saved: "المافيا هجمت بس الطبيب أنقذ الضحية! 💉" };
 const mafAlive = (g: Maf) => g.p.filter((x) => !x.dead);
 function mafView(g: Maf, id: string): { text: string; kb: any[][] } {
-  const b = (text: string, act: string) => ({ text, callback_data: "maf:" + act + ":" + id }), list = g.p.map((x) => (x.dead ? "💀 " + x.name + " (" + ROLE[x.role!] + ")" : "• " + x.name)).join("\n");
+  const T = TH(g), b = (text: string, act: string) => ({ text, callback_data: "maf:" + act + ":" + id }), list = g.p.map((x) => (x.dead ? "💀 " + x.name + " (" + T.role[x.role!] + ")" : "• " + x.name)).join("\n");
   const cancel = [{ text: stopLabel(g.stop, g.phase === "join" ? g.p.length : mafAlive(g).length), callback_data: "maf:c:" + id }];
-  if (g.phase === "join") return { text: "🎭 لعبة «المافيا»\n\n١. اضغط «أنضم» (لازم ٤ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» (يطلع إلك بس)\n\nبالليل: المافيا تختار ضحية، الطبيب يحمي واحد، والمحقق يفحص واحد.\nبالنهار: تتناقشون وتصوتون منو المافيا.\n\nاللاعبين (" + g.p.length + "):\n" + list, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], cancel] };
+  if (g.phase === "join") return { text: T.title + "\n\n١. اضغط «أنضم» (لازم ٤ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» (يطلع إلك بس)\n\nبالليل: " + T.many + " تختار ضحية، " + T.role.d + " تحمي، و" + T.role.t + " يفحص." + (g.w ? "\n🏹 الصياد (من ٦ لاعبين) إذا مات ياخذ وياه الي نشّن عليه." : "") + "\nبالنهار: تتناقشون وتصوتون منو " + T.one + ".\n\nاللاعبين (" + g.p.length + "):\n" + list, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], cancel] };
   const names = g.p.map((x, i) => ({ x, i })).filter((e) => !e.x.dead).map((e) => { const c = g.phase === "day" ? Object.values(g.votes || {}).filter((v) => v === e.i).length : 0; return [{ text: e.x.name + (c ? " 🗳️ " + c : ""), callback_data: "maf:a:" + id + ":" + e.i }]; });
-  if (g.phase === "night") return { text: "🌙 الليلة " + g.day + " — المدينة نامت\n\n" + list + "\n\nكل واحد يضغط «شوف دوري»، وبعدين يضغط على اسم:\n🔪 المافيا: الضحية\n💉 الطبيب: منو يحمي (يگدر يحمي نفسه)\n🔎 المحقق: منو يفحص\n🙂 المواطن: ينتظر الصبح\n\nمحد يشوف شنو ضغطت.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏭️ أنهي الليل", "end")], cancel] };
-  return { text: "🌞 النهار " + g.day + "\n" + (g.news || "") + "\n\n" + list + "\n\nتناقشوا بالكروب، وبعدين كل عايش يضغط على اسم الي يشك إنه مافيا. الأكثر أصوات يطلع.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")], cancel] };
+  if (g.phase === "night") return { text: "🌙 الليلة " + g.day + " — " + T.sleep + "\n\n" + list + "\n\nكل واحد يضغط «شوف دوري»، وبعدين يضغط على اسم:\n" + T.role.m + ": الضحية\n" + T.role.d + ": منو يحمي (يگدر يحمي نفسه)\n" + T.role.t + ": منو يفحص" + (g.p.some((x) => x.role === "h") ? "\n" + T.role.h + ": على منو ينشّن" : "") + "\n" + T.role.c + ": ينتظر الصبح\n\nمحد يشوف شنو ضغطت.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏭️ أنهي الليل", "end")], cancel] };
+  return { text: "🌞 النهار " + g.day + "\n" + (g.news || "") + "\n\n" + list + "\n\nتناقشوا بالكروب، وبعدين كل عايش يضغط على اسم الي يشك إنه " + T.one + ". الأكثر أصوات يطلع.", kb: [...names, [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")], cancel] };
 }
 function mafStep(g: Maf, act: string, uid: number, name: string, i: number, boss: boolean): { toast?: string; alert?: boolean; changed?: boolean; quiet?: boolean; end?: string } {
-  const me = g.p.findIndex((x) => x.id === uid), lead = uid === g.by || boss;
-  const reveal = () => "\n\n" + g.p.map((x) => ROLE[x.role!] + ": " + x.name).join("\n") + "\n\nلعبة جديدة؟ اكتبوا: مافيا";
-  const over = (why: string) => { const a = mafAlive(g), m = a.filter((x) => x.role === "m").length; if (m && m < a.length - m) return null; g.phase = "done"; return { changed: true, end: why + "\n\n" + (m ? "😈 فازت المافيا!" : "🎉 فازت المدينة! المافيا انكشفت") + reveal() }; };
+  const me = g.p.findIndex((x) => x.id === uid), lead = uid === g.by || boss, TT = TH(g);
+  const reveal = () => "\n\n" + g.p.map((x) => TT.role[x.role!] + ": " + x.name).join("\n") + "\n\nلعبة جديدة؟ اكتبوا: " + TT.cmd;
+  const kill = (v: number) => { g.p[v].dead = true; const a = g.aim; if (g.p[v].role !== "h" || a === undefined || a === v || g.p[a].dead) return ""; g.p[a].dead = true; return "\n🏹 والصياد أخذ وياه " + g.p[a].name + " (" + TT.role[g.p[a].role!] + ")"; };
+  const over = (why: string) => { const a = mafAlive(g), m = a.filter((x) => x.role === "m").length; if (m && m < a.length - m) return null; g.phase = "done"; return { changed: true, end: why + "\n\n" + (m ? "😈 فازت " + TT.many + "!" : "🎉 فازت " + TT.village + "! " + TT.many + " انكشفت") + reveal() }; };
   const top = (v: number[]) => { const c: Record<number, number> = {}; for (const x of v) c[x] = (c[x] || 0) + 1; const max = Math.max(0, ...Object.values(c)); return Object.keys(c).map(Number).filter((x) => c[x] === max); };
   const dawn = (toast?: string) => { const t = top(Object.values(g.k || {})), v = t.length ? t[rndN(t.length)] : -1;
-    if (v < 0) g.news = "ليلة هادئة، محد انضرب."; else if (v === g.save) g.news = "المافيا هجمت بس الطبيب أنقذ الضحية! 💉"; else { g.p[v].dead = true; g.news = "انقتل " + g.p[v].name + " (" + ROLE[g.p[v].role!] + ") 💀"; }
+    if (v < 0) g.news = "ليلة هادئة، محد انضرب."; else if (v === g.save) g.news = TT.saved; else { const more = kill(v); g.news = "انقتل " + g.p[v].name + " (" + TT.role[g.p[v].role!] + ") 💀" + more; }
     const o = over("🌞 " + g.news); if (o) return { ...o, toast }; g.phase = "day"; g.votes = {}; return { changed: true, toast, alert: !!toast }; };
   const dusk = () => { const t = top(Object.values(g.votes || {})); let said = "ما اتفقتوا، محد طلع.";
-    if (t.length === 1) { g.p[t[0]].dead = true; said = "صوتت المدينة وطلع " + g.p[t[0]].name + " (" + ROLE[g.p[t[0]].role!] + ")"; }
-    const o = over("⚖️ " + said); if (o) return o; g.phase = "night"; g.day++; g.k = {}; g.save = undefined; g.seen = false; g.votes = {}; g.news = said; return { changed: true, toast: said.slice(0, 190) }; };
-  const nightDone = () => { const a = mafAlive(g); return a.filter((x) => x.role === "m").every((x) => String(x.id) in g.k!) && (!a.some((x) => x.role === "d") || g.save !== undefined) && (!a.some((x) => x.role === "t") || !!g.seen); };
+    if (t.length === 1) { const more = kill(t[0]); said = "صوتت " + TT.village + " وطلع " + g.p[t[0]].name + " (" + TT.role[g.p[t[0]].role!] + ")" + more; }
+    const o = over("⚖️ " + said); if (o) return o; g.phase = "night"; g.day++; g.aim = undefined; g.k = {}; g.save = undefined; g.seen = false; g.votes = {}; g.news = said; return { changed: true, toast: said.slice(0, 190) }; };
+  const nightDone = () => { const a = mafAlive(g); return a.filter((x) => x.role === "m").every((x) => String(x.id) in g.k!) && (!a.some((x) => x.role === "d") || g.save !== undefined) && (!a.some((x) => x.role === "t") || !!g.seen) && (!a.some((x) => x.role === "h") || g.aim !== undefined); };
   if (g.phase === "done") return { toast: "خلصت هاي اللعبة" };
   if (act === "j") { if (g.phase !== "join") return { toast: "بدت اللعبة، انتظر الجاية" }; if (me >= 0) return { toast: "انت باللعبة" }; if (g.p.length >= 12) return { toast: "اللعبة مليانة" }; g.p.push({ id: uid, name: name.slice(0, 20) || "لاعب" }); return { changed: true, toast: "انضميت ✋" }; }
   if (act === "go") { if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; const L = g.p.length; if (L < 4) return { toast: "لازم ٤ لاعبين على الأقل" };
-    const roles: ("m" | "d" | "t" | "c")[] = ["m", "d"]; if (L >= 5) roles.push("t"); if (L >= 7) roles.push("m"); while (roles.length < L) roles.push("c"); shuffle(roles).forEach((r, k) => g.p[k].role = r);
+    const roles: ("m" | "d" | "t" | "h" | "c")[] = ["m", "d"]; if (L >= 5) roles.push("t"); if (g.w && L >= 6) roles.push("h"); if (L >= 7) roles.push("m"); while (roles.length < L) roles.push("c"); shuffle(roles).forEach((r, k) => g.p[k].role = r);
     g.phase = "night"; g.day = 1; g.k = {}; g.votes = {}; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
   if (act === "c") { const r = stopVote(g, uid, (g.phase === "join" ? g.p : mafAlive(g)).map((x) => x.id));
     if (g.phase !== "join" && g.p[me].dead) return { toast: "انت طالع من اللعبة" };
     if (r.count < r.need) return { changed: true, quiet: true, toast: (r.off ? "سحبت صوتك (" : "صوتك للإلغاء انسجل (") + r.count + " من " + r.need + ")" + (r.off ? "" : "\nإذا بالغلط، اضغط مرة ثانية") };
-    const was = g.phase; g.phase = "done"; return { changed: true, end: "✖️ انلغت اللعبة بتصويت اللاعبين" + (was === "join" ? "\n\nلعبة جديدة؟ اكتبوا: مافيا" : reveal()) }; }
+    const was = g.phase; g.phase = "done"; return { changed: true, end: "✖️ انلغت اللعبة بتصويت اللاعبين" + (was === "join" ? "\n\nلعبة جديدة؟ اكتبوا: " + TT.cmd : reveal()) }; }
   const P = g.p[me];
   if (act === "me") { if (g.phase === "join") return { toast: "لسه ما بدت" };
     const mates = g.p.filter((x) => x.role === "m" && x.id !== uid).map((x) => x.name).join("، ");
-    return { alert: true, toast: ("دورك: " + ROLE[P.role!] + (P.dead ? "\nانت طالع، لا تحچي شي." : P.role === "m" ? (mates ? "\nوياك: " + mates : "") + "\nبالليل اضغط على الضحية." : P.role === "d" ? "\nبالليل اضغط على الي تحميه." : P.role === "t" ? "\nبالليل اضغط على الي تفحصه." : "\nانتبه منو يكذب.")).slice(0, 195) }; }
+    return { alert: true, toast: ("دورك: " + TT.role[P.role!] + (P.dead ? "\nانت طالع، لا تحچي شي." : P.role === "m" ? (mates ? "\nوياك: " + mates : "") + "\nبالليل اضغط على الضحية." : P.role === "d" ? "\nبالليل اضغط على الي تحميه." : P.role === "t" ? "\nبالليل اضغط على الي تفحصه." : P.role === "h" ? "\nبالليل نشّن على واحد، إذا متت ياخذ وياك." : "\nانتبه منو يكذب.")).slice(0, 195) }; }
   if (P.dead) return { toast: "انت طالع من اللعبة 💀" };
   if (act === "end") { if (g.phase === "join") return {}; if (!lead) return { toast: "بس صاحب اللعبة ينهيها" }; return g.phase === "night" ? dawn() : dusk(); }
   if (act !== "a" || !(i >= 0 && i < g.p.length) || g.p[i].dead) return {};
@@ -1823,20 +1826,26 @@ function mafStep(g: Maf, act: string, uid: number, name: string, i: number, boss
   if (g.phase === "day") { if (i === me) return { toast: "ما تصوت على نفسك 😄" }; g.votes![String(uid)] = i; return Object.keys(g.votes!).filter((k) => mafAlive(g).some((x) => String(x.id) === k)).length >= mafAlive(g).length ? dusk() : { changed: true, quiet: true, toast: "صوتك على " + T.name }; }
   if (g.phase !== "night") return {};
   let said = "";
-  if (P.role === "m") { if (T.role === "m") return { alert: true, toast: "هذا وياك بالمافيا" }; g.k![String(uid)] = i; said = "الضحية: " + T.name + " 🔪"; }
+  if (P.role === "m") { if (T.role === "m") return { alert: true, toast: "هذا وياك" }; g.k![String(uid)] = i; said = "الضحية: " + T.name + " 🔪"; }
   else if (P.role === "d") { g.save = i; said = "راح تحمي " + T.name + " 💉"; }
-  else if (P.role === "t") { if (g.seen) return { alert: true, toast: "فحصت هاي الليلة" }; if (i === me) return { toast: "انت تعرف نفسك 😄" }; g.seen = true; said = T.name + (T.role === "m" ? " مافيا! 🔪" : " مو مافيا ✅"); }
-  else return { toast: "انت مواطن، انتظر الصبح 😴" };
+  else if (P.role === "t") { if (g.seen) return { alert: true, toast: "فحصت هاي الليلة" }; if (i === me) return { toast: "انت تعرف نفسك 😄" }; g.seen = true; said = T.name + (T.role === "m" ? " " + TT.one + "! " : " مو " + TT.one + " ✅"); }
+  else if (P.role === "h") { if (i === me) return { toast: "على غيرك 😄" }; g.aim = i; said = "إذا متت، تاخذ وياك " + T.name + " 🏹"; }
+  else return { toast: "انتظر الصبح 😴" };
   return nightDone() ? { ...dawn(said), alert: true } : { changed: true, quiet: true, alert: true, toast: said };
 }
 function mafAsk(t: string): boolean {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/ يا (?:بوت|بوصله)$/, "").trim();
   return n.length <= 60 && (/^(?:لعبه )?(?:ال)?مافيا$/.test(n) || (/مافيا/.test(n) && /العب|نلعب|يلعب|تلعب|لعبه|شارك|نبدي|ابدي|بلش|سوي/.test(n)));
 }
+function wolfAsk(t: string): boolean {
+  const n = nrm(t).replace(/^(?:يا )?بوصله[ ،,]+/, "").replace(/[؟?!.]+$/, "").replace(/ يا بوصله$/, "").trim();
+  return n.length <= 60 && !/^بوت /.test(n) && (/^(?:لعبه )?ال(?:ذيب|ذئب|ذيب)$|^لعبه (?:ذيب|ذئب)$/.test(n) || (/ذيب|ذئب/.test(n) && /العب|نلعب|يلعب|تلعب|لعبه|نبدي|ابدي|بلش|^(?:ال)?ذيب يلا$|^يلا (?:ال)?ذيب$/.test(n)));
+}
 async function onMafia(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const join = dkhAsk(t) === "join";
-  if (!mafAsk(t) && !join) return false;
+  const wolf = wolfAsk(t);
+  if (!mafAsk(t) && !wolf && !join) return false;
   const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
   if (pg !== String(m.chat.id)) return false;
   const since = new Date(Date.now() - 60 * 60e3).toISOString();
@@ -1845,8 +1854,8 @@ async function onMafia(m: any, t: string) {
   if (join) { if (!cur?.id.startsWith("maf")) return false; const g = cur.body as Maf, was = g.n;
     if (mafStep(g, "j", m.from.id, String(m.from.first_name || ""), -1, false).changed) { g.n = was + 1; const { data: ok } = await db.from("bot_drafts").update({ body: g }).eq("id", cur.id).eq("body->>n", String(was)).select("id"); if (ok?.length && await claim("maf_at", 15)) await send(mafView(g, cur.id)); }
     return true; }
-  if (cur) { if (await claim("maf_at", 15)) await send(cur.id.startsWith("maf") ? mafView(cur.body as Maf, cur.id) : { text: "أكو لعبة «الدخيل» شغالة. خلصوها أو ألغوها بالتصويت، وبعدين اكتبوا: مافيا" }); return true; }
-  const id = "maf" + b64u(crypto.getRandomValues(new Uint8Array(9))), g: Maf = { chat: m.chat.id, by: m.from.id, p: [{ id: m.from.id, name: String(m.from.first_name || "لاعب").slice(0, 20) }], phase: "join", day: 0, n: 0 };
+  if (cur) { if (await claim("maf_at", 15)) await send(cur.id.startsWith("maf") ? mafView(cur.body as Maf, cur.id) : { text: "أكو لعبة «الدخيل» شغالة. خلصوها أو ألغوها بالتصويت، وبعدين اكتبوا: " + (wolf ? "الذيب" : "مافيا") }); return true; }
+  const id = "maf" + b64u(crypto.getRandomValues(new Uint8Array(9))), g: Maf = { chat: m.chat.id, by: m.from.id, p: [{ id: m.from.id, name: String(m.from.first_name || "لاعب").slice(0, 20) }], phase: "join", day: 0, n: 0, ...(wolf ? { w: true } : {}) };
   const { error } = await db.from("bot_drafts").insert({ id, tg_id: m.from.id, body: g });
   if (error) { console.error("edu maf", error.message); return true; }
   await send(mafView(g, id));
@@ -1873,11 +1882,19 @@ async function onMafBtn(cq: any, act: string, id: string, i: number) {
   return answer("زحمة، اضغط مرة ثانية");
 }
 // تمثيل لعبة كاملة بدون إرسال
-function mafSim() {
-  const g: Maf = { chat: 0, by: 1, p: [{ id: 1, name: "لاعب1" }], phase: "join", day: 0, n: 0 }, log: any[] = [];
+function mafSim(w = false) {
+  const g: Maf = { chat: 0, by: 1, p: [{ id: 1, name: "لاعب1" }], phase: "join", day: 0, n: 0, w }, log: any[] = [];
   const run = (act: string, uid: number, i = -1) => { const o = mafStep(g, act, uid, "لاعب" + uid, i, false); log.push({ act, uid, i, toast: o.toast, phase: g.phase, end: o.end }); };
-  run("go", 1); for (const u of [2, 3, 4, 5]) run("j", u); run("go", 1);
+  run("go", 1); for (const u of [2, 3, 4, 5]) run("j", u); if (!w) run("go", 1);
   const who = (r: string) => g.p.findIndex((x) => x.role === r), M = who("m"), D = who("d"), C = who("c"), T = who("t");
+  if (w) { run("j", 6); }
+  if (w) { // جولة الذيب تنلعب من جديد بستة لاعبين حتى يطلع الصياد
+    g.phase = "join"; g.p.forEach((x) => { x.dead = false; }); run("go", 1);
+    const at = (r: string) => g.p.findIndex((x) => x.role === r), wm = at("m"), wd = at("d"), wt = at("t"), wh = at("h"), wc = at("c");
+    run("me", g.p[wh].id); run("a", g.p[wm].id, wh); run("a", g.p[wd].id, wc); run("a", g.p[wt].id, wm); run("a", g.p[wh].id, wm);
+    log.push({ roles: g.p.map((x) => x.role + (x.dead ? "†" : "")), view: mafView(g, "maf000000000000").text.slice(0, 60) });
+    return log;
+  }
   run("me", g.p[M].id); run("a", g.p[C].id, M); run("a", g.p[M].id, C); run("a", g.p[D].id, C); run("a", g.p[T].id, M);
   for (const x of [...g.p]) if (!x.dead) run("a", x.id, x.role === "m" ? T : M);
   log.push({ roles: g.p.map((x) => x.role + (x.dead ? "†" : "")), view: mafView(g, "maf000000000000").text.slice(0, 80) });
@@ -2173,6 +2190,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.game) { const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; return json({ game: await onGame({ chat: { id: Number(pg), type: "supergroup" }, from: { id: 999999999 }, message_id: 1 }, String(body.game), true) }); }
     if (body.action === "chat_test" && body.block) { const { cmd, target, next } = body.block as any, c = blockCmd(String(cmd || "")), key = c?.op === "add" ? blockKey(c.what!, target) : null, L: Blocked = { s: [], t: [] }; if (key) L[key.k].push(key.v); return json({ cmd: c, key, hit: blockHit(next || {}, L), mute: !!parseMute(String(cmd || "")) }); }
     if (body.action === "chat_test" && body.ask_game) return json({ ask: (body.ask_game as string[]).map((x) => [x, dkhAsk(String(x))]) });
+    if (body.action === "chat_test" && body.wolf) return json({ wolf: mafSim(true), ask: ["الذيب", "نلعب ذيب احسن", "ذيب يلا", "بوت الذيب", "الذيب ليش ميرد", "من يسمع بالذيب", "عفية ذيب"].map((x) => [x, wolfAsk(x)]) });
     if (body.action === "chat_test" && body.mafia) return json({ mafia: mafSim(), ask: ["مافيا", "خلي يلعبنا مافيا", "المافيا", "هاي مافيا والله"].map((x) => [x, mafAsk(x)]) });
     if (body.action === "chat_test" && body.dakhil) return json({ dakhil: dkhSim() });
     if (body.action === "chat_test" && body.learn) return json(await learn(1)); // تلخيص الي متجمع هسه

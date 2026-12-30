@@ -1614,15 +1614,19 @@ const DKH: Record<string, string[]> = {
   "ذكاء وبرمجة": ["الخوارزمية", "المتغير", "الحلقة", "المصفوفة", "قاعدة البيانات", "الفيروس", "البوت", "الخطأ البرمجي", "الشبكة العصبية", "كلمة المرور"],
   "حيوانات": ["الجمل", "البزون", "الديك", "الحوت", "الزرافة", "السلحفاة", "النحلة", "الصقر", "الخروف", "القرد"],
 };
-type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; n: number };
+type Dkh = { chat: number; by: number; p: { id: number; name: string }[]; phase: "join" | "talk" | "vote" | "guess" | "done"; cat?: string; word?: string; out?: number; votes?: Record<string, number>; opts?: string[]; q?: number; caught?: boolean; n: number };
 const rndN = (k: number) => crypto.getRandomValues(new Uint32Array(1))[0] % k;
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = rndN(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function dkhView(g: Dkh, id: string): { text: string; kb: any[][]; end?: string } {
   const names = g.p.map((x) => "• " + x.name).join("\n"), b = (text: string, act: string) => ({ text, callback_data: "bra:" + act + ":" + id });
   if (g.phase === "join") return { text: "🕵️ لعبة «الدخيل»\n\n١. اضغط «أنضم» (لازم ٣ أو أكثر)\n٢. صاحب اللعبة يضغط «ابدأ»\n٣. كل واحد يضغط «شوف دوري» وتطلعله الكلمة السرية على شاشته هو بس\n\nالكل عنده نفس الكلمة إلا واحد، وهو «الدخيل». اكشفوه!\n\nاللاعبين (" + g.p.length + "):\n" + names, kb: [[b("✋ أنضم", "j"), b("▶️ ابدأ", "go")], [b("✖️ إلغاء", "x")]] };
-  if (g.phase === "talk") return { text: "🎬 بدت اللعبة!\n\n١. اضغط «شوف دوري»\n٢. اسألوا بعض هنا بالكروب عن الكلمة، مثلاً: «تشوفها كل يوم؟» بس لا تگولون اسمها\n٣. من تخلصون اضغطوا «نصوت»\n\nنوع الكلمة: " + g.cat + "\nيبدي بالسؤال: " + g.p[0].name + "\n\n" + names, kb: [[b("👁️ شوف دوري", "me")], [b("🗳️ نصوت", "vo")]] };
+  if (g.phase === "talk") {
+    const q = g.q || 0, L = g.p.length, intro = q ? "" : "🎬 بدت اللعبة! كل واحد يضغط «شوف دوري» أول.\nنوع الكلمة: " + g.cat + "\n\n";
+    if (q >= L) return { text: "✅ كل واحد سأل.\n\nصوتوا هسه على الدخيل، أو سووا دورة أسئلة ثانية.", kb: [[b("🗳️ نصوت", "vo")], [b("🔁 دورة ثانية", "nx")], [b("👁️ شوف دوري", "me")]] };
+    return { text: intro + "🎤 السؤال " + (q + 1) + " من " + L + "\n\n👈 " + g.p[q].name + " اسأل " + g.p[(q + 1) % L].name + "\n\nاسأله هنا بالكروب عن الكلمة بدون ما تگول اسمها، ومن يجاوب اضغطوا «التالي».", kb: [[b("➡️ التالي", "nx")], [b("👁️ شوف دوري", "me"), b("🗳️ نصوت", "vo")]] };
+  }
   if (g.phase === "vote") return { text: "🗳️ منو الدخيل؟ كل لاعب يصوت مرة (" + Object.keys(g.votes || {}).length + " من " + g.p.length + ")", kb: [...g.p.map((x, i) => [{ text: x.name, callback_data: "bra:v:" + id + ":" + i }]), [b("👁️ شوف دوري", "me"), b("⏹️ أنهي التصويت", "end")]] };
-  if (g.phase === "guess") return { text: "🎯 انكشف! الدخيل هو " + g.p[g.out!].name + "\n\nبس عنده فرصة أخيرة: إذا عرف السالفة يفوز.", kb: g.opts!.map((w, i) => [{ text: w, callback_data: "bra:g:" + id + ":" + i }]) };
+  if (g.phase === "guess") return { text: (g.caught ? "🎯 انكشف! الدخيل هو " : "🙈 ما انكشف! الدخيل چان ") + g.p[g.out!].name + "\n\n" + g.p[g.out!].name + "، اختار الكلمة الي تظنها:", kb: g.opts!.map((w, i) => [{ text: w, callback_data: "bra:g:" + id + ":" + i }]) };
   return { text: "", kb: [] };
 }
 // خطوة وحدة: ترجع رسالة التنبيه للضاغط، وتغير الحالة إذا لازم
@@ -1630,20 +1634,23 @@ function dkhStep(g: Dkh, act: string, uid: number, name: string, i: number, boss
   const me = g.p.findIndex((x) => x.id === uid), lead = uid === g.by || boss;
   const finish = (won: boolean, why: string) => { g.phase = "done"; return { changed: true, end: "🏁 " + why + "\n\nالدخيل: " + g.p[g.out!].name + "\nالسالفة: " + g.word + "\n\n" + (won ? "فاز الدخيل 😎" : "فازوا أهل السالفة 👏") + "\n\nلعبة جديدة؟ اكتبوا: الدخيل" }; };
   const tally = () => { const c = g.p.map((_, k) => Object.values(g.votes || {}).filter((v) => v === k).length), top = Math.max(...c), win = c.indexOf(top);
-    if (!top || c.filter((x) => x === top).length > 1 || win !== g.out) return finish(true, top ? "ما انكشف الدخيل!" : "ما صوت أحد!");
+    g.caught = !!top && c.filter((x) => x === top).length === 1 && win === g.out;
     g.phase = "guess"; g.opts = shuffle([g.word!, ...shuffle(DKH[g.cat!].filter((w) => w !== g.word)).slice(0, 5)]); return { changed: true }; };
   if (g.phase === "done") return { toast: "خلصت هاي اللعبة" };
   if (act === "x") return lead ? (g.phase = "done", { changed: true, end: "انلغت اللعبة" }) : { toast: "بس صاحب اللعبة يلغيها" };
   if (act === "j") { if (g.phase !== "join") return { toast: "بدت اللعبة، انتظر الجاية" }; if (me >= 0) return { toast: "انت باللعبة" }; if (g.p.length >= 12) return { toast: "اللعبة مليانة" }; g.p.push({ id: uid, name: name.slice(0, 20) || "لاعب" }); return { changed: true, toast: "انضميت ✋" }; }
-  if (act === "go") { if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; if (g.p.length < 3) return { toast: "لازم ٣ لاعبين على الأقل" };
-    const cats = Object.keys(DKH); g.cat = cats[rndN(cats.length)]; g.word = DKH[g.cat][rndN(DKH[g.cat].length)]; g.out = rndN(g.p.length); g.phase = "talk"; g.votes = {}; return { changed: true }; }
+  if (act === "go") { if (g.phase === "join") shuffle(g.p); if (g.phase !== "join") return { toast: "بدت" }; if (!lead) return { toast: "بس صاحب اللعبة يبديها" }; if (g.p.length < 3) return { toast: "لازم ٣ لاعبين على الأقل" };
+    const cats = Object.keys(DKH); g.cat = cats[rndN(cats.length)]; g.word = DKH[g.cat][rndN(DKH[g.cat].length)]; g.out = rndN(g.p.length); g.phase = "talk"; g.votes = {}; g.q = 0; return { changed: true }; }
   if (me < 0) return { toast: "انت مو بهاي اللعبة" };
   if (act === "me") return { toast: g.phase === "join" ? "لسه ما بدت" : me === g.out ? "🤫 انت الدخيل! الصنف: " + g.cat + ". اسأل وجاوب كأنك تعرف." : "السالفة: " + g.word + " (" + g.cat + "). لا تفضحها!" };
+  if (act === "nx") { if (g.phase !== "talk") return {}; const q = g.q || 0, L = g.p.length;
+    if (!lead && q < L && me !== q && me !== (q + 1) % L) return { toast: "يضغطها السائل أو المسؤول" };
+    g.q = q >= L ? 0 : q + 1; return { changed: true }; }
   if (act === "vo") { if (g.phase !== "talk") return {}; g.phase = "vote"; return { changed: true }; }
   if (act === "v") { if (g.phase !== "vote") return {}; if (i === me) return { toast: "ما تصوت على نفسك 😄" }; if (!(i >= 0 && i < g.p.length)) return {}; if (String(uid) in g.votes!) return { toast: "صوتت قبل" }; g.votes![String(uid)] = i;
     return Object.keys(g.votes!).length >= g.p.length ? tally() : { changed: true, toast: "انسجل صوتك" }; }
   if (act === "end") return g.phase !== "vote" ? {} : lead ? tally() : { toast: "بس صاحب اللعبة ينهي التصويت" };
-  if (act === "g") { if (g.phase !== "guess") return {}; if (me !== g.out) return { toast: "بس الدخيل يختار" }; const ok = g.opts![i] === g.word; return finish(ok, ok ? "الدخيل عرف السالفة: " + g.word : "الدخيل خمن غلط: " + (g.opts![i] || "")); }
+  if (act === "g") { if (g.phase !== "guess") return {}; if (me !== g.out) return { toast: "بس الدخيل يختار" }; const ok = g.opts![i] === g.word; return finish(ok || !g.caught, (g.caught ? "انكشف الدخيل" : "ما انكشف الدخيل") + (ok ? "، وعرف الكلمة ✔️" : "، وخمن غلط: " + (g.opts![i] || ""))); }
   return {};
 }
 function dkhAsk(t: string): "game" | "join" | null {
@@ -1942,7 +1949,7 @@ async function onUpdate(u: any) {
   const cq = u?.callback_query; if (!cq) return;
   const tom = /^tom:(y|n|ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (tom) { try { await onTomBtn(cq, tom[1], tom[2]); } catch (e) { console.error("edu tom", String(e)); } return; }
   const ad = /^add:(ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (ad) { try { await onAddBtn(cq, ad[1] === "ok", ad[2]); } catch (e) { console.error("edu add", String(e)); } return; }
-  const dk = /^bra:(j|go|x|me|vo|v|end|g):(bra[\w-]{12})(?::(\d{1,2}))?$/.exec(String(cq.data || "")); if (dk) { try { await onDakhilBtn(cq, dk[1], dk[2], dk[3] === undefined ? -1 : Number(dk[3])); } catch (e) { console.error("edu dkh", String(e)); } return; }
+  const dk = /^bra:(j|go|x|me|vo|v|end|g|nx):(bra[\w-]{12})(?::(\d{1,2}))?$/.exec(String(cq.data || "")); if (dk) { try { await onDakhilBtn(cq, dk[1], dk[2], dk[3] === undefined ? -1 : Number(dk[3])); } catch (e) { console.error("edu dkh", String(e)); } return; }
   const lc = /^lec:([0-9a-f-]{36})$/.exec(String(cq.data || "")); if (lc) { try { await onLecBtn(cq, lc[1]); } catch (e) { console.error("edu lec", String(e)); } return; }
   const m = /^edu:(yes|notyet|wrong)$/.exec(String(cq.data || ""));
   if (!m) { await tgApi("answerCallbackQuery", { callback_query_id: cq.id }); return; }

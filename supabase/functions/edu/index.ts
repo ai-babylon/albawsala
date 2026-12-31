@@ -1164,7 +1164,7 @@ function fixDay(x: string, now = Date.now()) {
 // الموديل الأقوى أول للأسئلة والشرح، والخفيف احتياط إذا خلص حده المجاني أو تأخر
 const LITE = ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview"];
 const FLASH = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3-flash-preview"];
-const GEMMA = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+const GEMMA = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"];
 const STRONG = [FLASH[0], ...LITE.slice(0, 2), ...FLASH.slice(1), ...LITE.slice(2), ...GEMMA];
 const FAST = [...LITE, ...FLASH, ...GEMMA];
 // الأقوى إذا تأخر أو انشغل نتخطاه 5 دقايق، حتى ما ينتظر الطالب على الفاضي

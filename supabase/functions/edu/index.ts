@@ -947,7 +947,10 @@ async function botStatus(): Promise<string> {
   const kept = (await db.from("settings").select("*", { count: "exact", head: true }).like("key", "clean_skip%")).count ?? "؟";
   return "📊 حالة البوت (آخر ٢٤ ساعة)\n\n💬 رسائل الكروب المحفوظة: " + msgs + "\n🤖 ردود البوت: " + replies + "\n🎮 ألعاب وفعاليات: " + games + "\n⚠️ تحذيرات قائمة: " + warns + "\n✅ مستثنين من التصفية: " + kept + "\n🔑 مفاتيح Gemini: " + gemKeys().length + " من 3";
 }
+const helpAsk = (t: string) => /^(?:اوامري|الاوامر|شنو (?:هي )?اوامري)[؟?]?$/.test(nrm(t));
+const OWNER_HELP = "🧭 أوامرك\n\nبالخاص ويا البوت:\n• حالة البوت\n• استثناء @يوزر (أو الاسم أو رقم الحساب)\n• الاستثناءات\n• تعلم: …… (تعليمة جديدة للبوت)\n\nبكروب الطلاب:\n• اكتم / افتح الكتم (رد على رسالته)\n• طرده (رد على رسالته)\n• احظر كلمة ……\n• وقف المحادثة / شغل المحادثة\n• وقف الإشراف / شغل الإشراف\n• وقف التصفية / شغل التصفية\n• وقف التعلم / شغل التعلم";
 async function onKeep(m: any, t: string): Promise<boolean> {
+  if (helpAsk(t) && (await ownerIds()).includes(Number(m.from.id))) { await tgApi("sendMessage", { chat_id: m.from.id, text: OWNER_HELP }); return true; }
   if (statusAsk(t) && (await ownerIds()).includes(Number(m.from.id))) { await tgApi("sendMessage", { chat_id: m.from.id, text: await botStatus() }); return true; }
   const ask = keepAsk(t); if (!ask || !(await ownerIds()).includes(Number(m.from.id))) return false;
   const say = (text: string, kb?: any[][]) => tgApi("sendMessage", { chat_id: m.from.id, text, ...(kb ? { reply_markup: { inline_keyboard: kb } } : {}) });
@@ -2466,6 +2469,7 @@ Deno.serve(async (req) => {
     }
     if (body.action === "chat_test" && body.poke) return json({ poke: (body.poke as string[]).map((x) => [x, isPoke(String(x), false)]), reply: isPoke("انت غبي", true), acts: [1, 2, 3, 4].map(pokeAct) });
     if (body.action === "chat_test" && body.status) return json({ status: await botStatus(), ask: ["حالة البوت", "وضع البوصلة؟", "شلون حالة الجو"].map((x) => [x, statusAsk(x)]) });
+    if (body.action === "chat_test" && body.help) return json({ help: OWNER_HELP, ask: ["أوامري", "الأوامر؟", "شنو اوامري", "اوامر المطعم"].map((x) => [x, helpAsk(x)]) });
     if (body.action === "chat_test" && body.keep) return json({ keep: await Promise.all((body.keep as string[]).map(async (x) => { const a = keepAsk(String(x)); return [x, a, a && "who" in a && a.who ? (await keepFind(a.who)).length : null]; })) });
     if (body.action === "chat_test" && body.race) return json({ race: raceSim(), terms: await termBank(5), ask: ["تحدي المصطلحات", "المصطلحات", "مصطلح"].map((x) => [x, raceAsk(x)]) });
     if (body.action === "chat_test" && body.dusk) {

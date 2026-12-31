@@ -808,7 +808,7 @@ async function claim(key: string, secs: number) {
   const { data } = await db.from("settings").update({ value: new Date().toISOString() }).eq("key", key).lt("value", new Date(Date.now() - secs * 1000).toISOString()).select("key");
   return !!data?.length;
 }
-const POKE = /(?:^| )(?:و|يا)?(?:انجب|انلصم|اسكت|انچب|غبي|فاشل|تافه|سخيف|غثيث|حقير|واطي|سافل|كلب|حيوان|مطي|زمال|اثول|ثول|مخبل|زباله|خرا|نعال|قندره|جلب|طاح حظك|طاح حظه|ما تفهم|ما تستحي|قليل ادب)(?=$| |ك|ه)/;
+const POKE = /(?:^| )(?:و|يا)?(?:اصمت|احمق|اخرس|انجب|انلصم|اسكت|انچب|غبي|فاشل|تافه|سخيف|غثيث|حقير|واطي|سافل|كلب|حيوان|مطي|زمال|اثول|ثول|مخبل|زباله|خرا|نعال|قندره|جلب|طاح حظك|طاح حظه|ما تفهم|ما تستحي|قليل ادب)(?=$| |ك|ه)/;
 const isPoke = (text: string, toBot: boolean) => { const n = nrm(text); return (toBot || /(?:^| )(?:و|يا|ال)?(?:ال)?(?:بوت|بوصله)(?=$| |ك)/.test(n)) && (POKE.test(n) || DEFY.test(n)) && !HONOR.test(n); };
 const pokeAct = (n: number) => n >= 3 ? "mute" : n === 2 ? "warn" : "";
 async function onPoke(m: any, t: string, boss: number[]) {

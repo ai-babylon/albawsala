@@ -1235,8 +1235,47 @@ const KAT = ["شنو أكثر شي يضوجك بالدوام؟", "لو ترجع 
 const FRANK = ["شنو الشي الي تأجله من زمان؟", "شوكت آخر مرة اعتذرت من واحد؟", "شنو أكبر غلطة دراسية سويتها؟", "تعترف: كم مرة نمت بالمحاضرة؟", "شنو الصفة الي تتمنى تغيرها بنفسك؟", "منو أكثر واحد ساعدك بالقسم؟"];
 const MATHAL = ["على گد لحافك مد رجليك.", "الي ما يعرف الصقر يشويه.", "اتغدى بيه قبل ما يتعشى بيك.", "إيد وحدة ما تصفگ.", "الباب الي يجيك منه الريح سده واستريح.", "من طلب العلى سهر الليالي.", "الصبر مفتاح الفرج.", "كل تأخيرة وبيها خيرة."];
 const LUCK = ["اليوم يومك، جاوب وارفع إيدك 😄", "ممكن أستاذ يسألك، فتح الملزمة احتياط", "أكو خبر حلو بالطريق", "الشبكة راح تخونك وقت ما تحتاجها", "راح تلگه وكت تخلص بيه الي متأجل", "چاي زين وقعدة حلوة تنتظرك"];
-const ALL_HELP = "🧭 شنو أگدر أسوي\n\n💬 ناديني «بوصلة» أو رد على رسالتي: أسولف، أجاوب دراسة، وأدز محاضرات\n\n📚 دراسة: المواعيد، ذكرني بعد ساعة …، اختبرنا (المادة)، دزلي محاضرة (المادة)، آخر المحاضرات، مصطلح، شنو فاتني\n\n🧮 احسب …، حول 25 ثنائي، جدول الحقيقة …، قرعة: أسماء، بومودورو\n\n📜 القوانين — ورد على رسالة واكتب «بلغ»\n\n🎮 ألعاب: الدخيل، مافيا، الذيب، لو خيروك، حزورة، حجرة/ورقة/مقص، نرد\n\n🏁 فعاليات: فعالية، تحدي المصطلحات، مبعثرة، حساب، ايموجي، عواصم، صح لو خطأ، النقاط\n\n🎈 تسلية: كت، صراحة، مثل، حظي، تفاعلي، المتفاعلين\n\n🛠️ استفتاء: السؤال؟ خيار، خيار — قسم 3: أسماء — سالفة\n\n🔒 «انساني» يمسح الي أعرفه عنك";
+const ALL_HELP = "🧭 شنو أگدر أسوي\n\n💬 ناديني «بوصلة» أو رد على رسالتي: أسولف، أجاوب دراسة، وأدز محاضرات\n\n📚 دراسة: المواعيد، ذكرني بعد ساعة …، اختبرنا (المادة)، دزلي محاضرة (المادة)، آخر المحاضرات، مصطلح، شنو فاتني\n\n🧮 احسب …، حول 25 ثنائي، جدول الحقيقة …، قرعة: أسماء، بومودورو\n\n📜 القوانين — ورد على رسالة واكتب «بلغ»\n\n🎮 ألعاب: الدخيل، مافيا، الذيب، لو خيروك، حزورة، حجرة/ورقة/مقص، نرد\n\n🏁 فعاليات: فعالية، تحدي المصطلحات، مبعثرة، حساب، ايموجي، عواصم، صح لو خطأ، النقاط\n\n🎈 تسلية: كت، صراحة، مثل، حكمة، نصيحة، حظي، زخرفة (اسم)، نسبة الذكاء\n\n👤 ايدي، تفاعلي، المتفاعلين، انذاراتي، الوقت\n\n🏦 راتب، فلوسي، الاغنياء\n\n🛠️ استفتاء: السؤال؟ خيار، خيار — قسم 3: أسماء — سالفة\n\n🔒 «انساني» يمسح الي أعرفه عنك";
+const NASIHA = ["ابدأ بأصعب مادة وإنت صاحي، والسهلة خليها لآخر الليل.", "٢٥ دقيقة تركيز و٥ راحة أحسن من ثلاث ساعات سرحان.", "اكتب الكود بإيدك، القراءة وحدها ما تعلم برمجة.", "النوم قبل الامتحان يفيدك أكثر من ملزمة زيادة.", "إذا ما فهمت اسأل، السؤال أرخص من الإعادة.", "حل أسئلة السنوات قبل ما تحفظ.", "خلي الموبايل بغرفة ثانية ساعة وحدة وشوف الفرق."];
+const HIKMA = ["العلم بالتعلم، والحلم بالتحلم.", "من جد وجد.", "خير الأمور أوسطها.", "الوقت كالسيف إن لم تقطعه قطعك.", "لا تؤجل عمل اليوم إلى الغد.", "رأس الحكمة مخافة الله.", "القناعة كنز لا يفنى."];
+const ZAKH = [(w: string) => "꧁ " + w + " ꧂", (w: string) => "『" + w + "』", (w: string) => "★彡 " + w + " 彡★", (w: string) => "◥ " + w + " ◤", (w: string) => [...w].join("ـ").replace(/ـ(?= )| ـ/g, " "), (w: string) => "𓆩 " + w + " 𓆪"];
+const zakh = (w: string) => "✨ زخرفة «" + w + "»\n\n" + ZAKH.map((z) => z(w)).join("\n");
+async function funText(kind: string, uid: number, chat: number): Promise<string> {
+  const pick = (a: string[]) => a[rndN(a.length)];
+  if (kind === "nasiha") return "💡 " + pick(NASIHA);
+  if (kind === "hikma") return "📿 " + pick(HIKMA);
+  if (kind === "time") return "🕒 " + new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date());
+  if (kind.startsWith("zakh:")) return zakh(kind.slice(5));
+  if (kind.startsWith("pct:")) { let h = 0; for (const c of kind.slice(4) + uid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return "📊 نسبة " + kind.slice(4) + " عندك: " + (h % 101) + "% (للضحك)"; }
+  if (kind === "id") { const i = (await todayCounts()).find((x) => x[0] === uid); return "🪪 الايدي: " + uid + "\nرسايلك اليوم: " + (i ? i[1] : 0); }
+  if (kind === "warns") { const { count } = await db.from("bot_warns").select("id", { count: "exact", head: true }).eq("user_id", uid).gte("created_at", new Date(Date.now() - 86400e3).toISOString()); return count ? "⚠️ إنذاراتك بآخر ٢٤ ساعة: " + count : "✅ ما عليك أي إنذار"; }
+  if (kind === "salary" || kind === "money") {
+    const key = "bank:" + uid, row = (await db.from("settings").select("value").eq("key", key).maybeSingle()).data?.value;
+    const b = row ? JSON.parse(row) : { n: 0, at: 0 };
+    if (kind === "money") return "💰 رصيدك: " + b.n + " نقطة (لعبة، مو فلوس حقيقية)";
+    const wait = Math.ceil((b.at + 3600e3 - Date.now()) / 60e3);
+    if (wait > 0) return "⏳ راتبك الجاي بعد " + wait + " دقيقة";
+    const add = 50 + rndN(451); b.n += add; b.at = Date.now();
+    const { error } = await db.from("settings").upsert({ key, value: JSON.stringify(b) }, { onConflict: "key" });
+    return error ? "البنك مسدود هسه، جرب بعدين" : "💵 وصلك راتب " + add + " نقطة، رصيدك " + b.n;
+  }
+  if (kind === "rich") {
+    const { data } = await db.from("settings").select("key, value").like("key", "bank:%").limit(500);
+    const L = (data || []).map((r: any) => [Number(String(r.key).slice(5)), JSON.parse(r.value).n] as [number, number]).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const top = await Promise.all(L.map(async ([u, n], i) => { const cm: any = chat ? await tgApi("getChatMember", { chat_id: chat, user_id: u }) : null; return (i + 1) + ". " + String(cm?.result?.user?.first_name || "عضو").slice(0, 20) + ": " + n; }));
+    return top.length ? "🏦 أغنى ٥\n\n" + top.join("\n") : "محد استلم راتب بعد، اكتب: راتب";
+  }
+  return await funText0(kind, uid, chat);
+}
 function funAsk(t: string): string {
+  const raw = t.replace(/^(?:يا )?(?:بوت|بوصلة|بوصله)[ ،,]+/, "").trim();
+  const z = /^(?:زخرف|زخرفة|زخرفه)\s*:?\s+(.{1,20})$/.exec(raw); if (z) return "zakh:" + z[1].replace(/[@\n]/g, " ").trim();
+  const p = /^نسبة (الذكاء|الحظ|النعاس|الكسل|الدراسة|الجوع|النجاح)[؟?]?$/.exec(raw); if (p) return "pct:" + p[1];
+  const m = nrm(raw).replace(/[؟?!.]+$/, "").trim();
+  const map: [RegExp, string][] = [[/^(?:ايدي|الايدي)$/, "id"], [/^(?:انذاراتي|تحذيراتي)$/, "warns"], [/^(?:نصيحه|انصحني)$/, "nasiha"], [/^حكمه$/, "hikma"], [/^(?:الوقت|التاريخ|الساعه بيش|بيش الساعه)$/, "time"], [/^راتب$/, "salary"], [/^(?:فلوسي|رصيدي)$/, "money"], [/^(?:الاغنياء|توب الفلوس)$/, "rich"]];
+  return map.find(([r]) => r.test(m))?.[1] || funAsk0(t);
+}
+function funAsk0(t: string): string {
   const n = nrm(t).replace(/^(?:يا )?(?:بوت|بوصله)[ ،,]+/, "").replace(/[؟?!.]+$/, "").trim();
   if (/^(?:اوامر|الاوامر|شنو الاوامر|شنو تكدر تسوي)$/.test(n)) return "help";
   if (/^(?:كت|كت تويت|تويت)$/.test(n)) return "kat";
@@ -1256,7 +1295,7 @@ async function todayCounts(): Promise<[number, number][]> {
   }
   return [...c].sort((a, b) => b[1] - a[1]);
 }
-async function funText(kind: string, uid: number, chat: number): Promise<string> {
+async function funText0(kind: string, uid: number, chat: number): Promise<string> {
   const pick = (a: string[]) => a[rndN(a.length)];
   if (kind === "help") return ALL_HELP;
   if (kind === "kat") return "🗨️ " + pick(KAT);
@@ -2565,6 +2604,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.status) return json({ status: await botStatus(), ask: ["حالة البوت", "وضع البوصلة؟", "شلون حالة الجو"].map((x) => [x, statusAsk(x)]) });
     if (body.action === "chat_test" && body.help) return json({ help: OWNER_HELP, ask: ["أوامري", "الأوامر؟", "شنو اوامري", "اوامر المطعم"].map((x) => [x, helpAsk(x)]) });
     if (body.action === "chat_test" && body.fun) { const uid = (await todayCounts())[0]?.[0] || 1; return json({ fun: await Promise.all(["كت", "صراحة", "مثل", "حظي", "تفاعلي", "المتفاعلين", "كت الشجرة"].map(async (x) => { const k = funAsk(x); return [x, k ? await funText(k, uid, 0) : null]; })), ...(await chatAI("شتگول بحچيه؟", OTHER + "باچر ماكو دوام والكل يغيب", "A", [])) }); }
+    if (body.action === "chat_test" && body.cmds2) return json({ cmds2: await Promise.all(["ايدي", "انذاراتي", "زخرفة حسين", "نسبة الذكاء", "الوقت", "نصيحة", "حكمة", "فلوسي", "الاغنياء", "بوصلة كت", "راتب الدكتور شكد"].map(async (x) => { const k = funAsk(x); return [x, k && k !== "salary" ? await funText(k, 1, 0) : k]; })) });
     if (body.action === "chat_test" && body.allhelp) return json({ allhelp: await funText(funAsk("أوامر") || "x", 1, 0), k: funAsk("يا بوت الاوامر") });
     if (body.action === "chat_test" && body.cmd) return json({ cmd: await Promise.all((body.cmd as string[]).slice(0, 8).map(async (x) => [x, await order(String(x), false)])), hit: customHit([{ k: "صباح الخير", v: "صباح النور" }], "صباح الخير يا جماعة")?.v, miss: customHit([{ k: "خير", v: "x" }], "اختيار") || null, due: [dailyDue("08:00", "", Date.parse("2027-01-01T05:10:00Z")), dailyDue("08:00", "2027-01-01", Date.parse("2027-01-01T05:10:00Z")), dailyDue("08:00", "", Date.parse("2027-01-01T06:00:00Z"))] });
     if (body.action === "chat_test" && body.keep) return json({ keep: await Promise.all((body.keep as string[]).map(async (x) => { const a = keepAsk(String(x)); return [x, a, a && "who" in a && a.who ? (await keepFind(a.who)).length : null]; })) });

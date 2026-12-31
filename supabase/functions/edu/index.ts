@@ -1265,6 +1265,32 @@ async function funText(kind: string, uid: number, chat: number): Promise<string>
   const top = await Promise.all(all.slice(0, 5).map(async ([u, n], i) => { const cm: any = chat ? await tgApi("getChatMember", { chat_id: chat, user_id: u }) : null; return (["🥇", "🥈", "🥉"][i] || i + 1 + ".") + " " + String(cm?.result?.user?.first_name || "عضو").slice(0, 20) + ": " + n; }));
   return top.length ? "🔥 أكثر المتفاعلين اليوم\n\n" + top.join("\n") : "الكروب بعده هادي اليوم";
 }
+const CUSTOM: { at: number; list: { k: string; v: string }[] } = { at: 0, list: [] };
+const customHit = (list: { k: string; v: string }[], t: string) => { const n = " " + nrm(t) + " "; return list.find((x) => n.includes(" " + nrm(x.k) + " ")); };
+async function onCustom(m: any, t: string) {
+  if (!["group", "supergroup"].includes(m.chat.type) || !t || t.length > 200 || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin || /^(?:يا )?(?:بوت|بوصله)/.test(nrm(t))) return false;
+  if (Date.now() - CUSTOM.at > 6e4) {
+    const { data } = await db.from("settings").select("value").like("key", "auto:%").limit(100);
+    CUSTOM.list = (data || []).flatMap((r: any) => { try { return [JSON.parse(r.value)]; } catch { return []; } }); CUSTOM.at = Date.now();
+  }
+  const hit = customHit(CUSTOM.list, t); if (!hit) return false;
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  if (pg !== String(m.chat.id)) return false;
+  if (await claim("custom_at", 20)) await tgApi("sendMessage", { chat_id: m.chat.id, text: hit.v, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  return true;
+}
+// الرسائل اليومية: تنفحص كل ٥ دقايق، وتنرسل مرة وحدة باليوم خلال نص ساعة من وقتها
+const dailyDue = (time: string, last: string, now = Date.now()) => { const d = new Date(now + 3 * 3600e3), today = d.toISOString().slice(0, 10), [h, mm] = time.split(":").map(Number), late = d.getUTCHours() * 60 + d.getUTCMinutes() - (h * 60 + mm); return late >= 0 && late < 30 && last !== today ? today : ""; };
+async function fireDaily() {
+  const { data } = await db.from("settings").select("key, value").like("key", "daily:%").limit(20); if (!data?.length) return;
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value; if (!pg) return;
+  for (const r of data as any[]) {
+    let x: any; try { x = JSON.parse(r.value); } catch { continue; }
+    const today = dailyDue(String(r.key).slice(6), x.last); if (!today) continue;
+    const { data: got } = await db.from("settings").update({ value: JSON.stringify({ v: x.v, last: today }) }).eq("key", r.key).eq("value", r.value).select("key");
+    if (got?.length) await tgApi("sendMessage", { chat_id: Number(pg), text: x.v });
+  }
+}
 async function onFun(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.length > 40 || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin) return false;
   const kind = funAsk(t); if (!kind) return false;
@@ -1304,14 +1330,14 @@ const chatClean0 = (x: string) => x.replace(/<(thought|think|thinking)>[\s\S]*?<
 // ينذكر اسمه: «بوت» أو «يا بوت» أو «البوصلة» أو @اليوزر
 const CALLED = /(?:^|[ ،,!؟?])(?:يا ?)?(?:ال)?(?:بوت|بوصله)(?=$|[ ،,!؟?.])|@IT_AI_AB_bot/i;
 // ===== أوامر المالك بكلام عادي. Gemini يشوف كلام المالك بس (مو رسائل الطلاب)، ويختار من قائمة أفعال محددة =====
-const ORDER_SYS = `تصنف رسالة مالك كروب طلاب موجهة للبوت. رجّع JSON فقط: {"act":"say|pin|unpin|delete|poll|add|mute|unmute|kick|cant|none","text":"","question":"","options":[],"hours":null,"who":""}.
+const ORDER_SYS = `تصنف رسالة مالك كروب طلاب موجهة للبوت. رجّع JSON فقط: {"act":"say|pin|unpin|delete|poll|add|mute|unmute|kick|reply|unreply|daily|undaily|cant|none","text":"","question":"","options":[],"hours":null,"who":"","trigger":"","time":""}.
 say: يطلب تكتب أو تنشر أو تبلغ الكروب بشي. text = الرسالة الجاهزة الي تنكتب للكروب بلهجة عراقية مؤدبة ومقنعة، من كلامه بس، بدون ما تخترع مواعيد أو معلومات. إذا كال اكتب هالنص فانقله مثل ما هو.
 pin / unpin / delete: تثبيت أو إلغاء تثبيت أو مسح الرسالة الي رد عليها.
 poll: يريد تصويت. question و options (من 2 إلى 10).
 add: يريد تنضاف موعد أو امتحان أو كوز أو واجب أو إعلان بالتطبيق.
 mute / unmute: يريد يسكّت طالب أو يفتح عنه. who = اسمه أو @يوزره إذا ذكره، و hours المدة بالساعات إذا ذكرها.
 kick: يريد يطرد أو يطلع أو يشيل واحد من الكروب («طرده»، «اطرده»، «طلعه برا»، «شيله من الكروب»). who = اسمه أو @يوزره إذا ذكره، وإذا يقصد صاحب الرسالة الي رد عليها خلي who فارغ.
-cant: أمر صريح بفعل بالكروب أو بالتطبيق مو من هذني (مثل تغيير اسم الكروب أو رفع مشرف).
+reply: يعلمك رد تلقائي («إذا واحد گال كذا رد عليه كذا»، «من يكتبون كذا گول كذا»). trigger = الكلمة أو الجملة الي تشغله، text = الرد بنصه.\nunreply: يريد يلغي رد تلقائي. trigger = كلمته.\ndaily: يريد رسالة تنرسل للكروب كل يوم بوقت («كل يوم الساعة 8 الصبح دز كذا»). time = الوقت بصيغة 24 ساعة HH:MM، text = الرسالة بنصه.\nundaily: يريد يلغي الرسالة اليومية.\ncant: أمر أو طلب تصرف مو من هذني (مثل تغيير اسم الكروب، رفع مشرف، لعبة أو ميزة جديدة، أو «من يصير كذا سوي كذا» غير الرد بالنص).
 none: سؤال أو سالفة أو طلب شرح أو ملف أو شعر أو أي كتابة يريدها كرد إله، أو أي شي مو من هذني.
 افهم اللهجة العراقية والأخطاء الإملائية وكلام الصوت.`;
 async function order(t: string, replying: boolean) {
@@ -1359,7 +1385,26 @@ async function onOrder(m: any, t: string) { // المالك متأكد منه ق
     return true;
   }
   if (o.act === "kick") { await onKick(m, String(o.who || "").trim()); return true; }
-  if (o.act === "cant") { await say("هذا ما أكدر أسويه. أكدر: أنشر، أثبت، أمسح، تصويت، كتم، طرد، وأضيف موعد أو إعلان"); return true; }
+  if (o.act === "cant") {
+    const { error } = await db.from("settings").insert({ key: "wish:" + Date.now(), value: t.slice(0, 500) });
+    await say(error ? "هذا ما أكدر أسويه هسه" : "هذا بعد ما أعرف أسويه، سجلته حتى ينضاف لي 📝"); return true;
+  }
+  if (o.act === "reply" || o.act === "unreply") {
+    const k = String(o.trigger || "").trim().slice(0, 60), v = String(o.text || "").trim().slice(0, 500);
+    if (nrm(k).length < 2 || (o.act === "reply" && (!v || foreign(v)))) { await say("اكتبلي هيج: إذا واحد گال (الكلمة) رد (الرد)"); return true; }
+    const key = "auto:" + nrm(k);
+    const { error } = o.act === "reply" ? await db.from("settings").upsert({ key, value: JSON.stringify({ k, v }) }, { onConflict: "key" }) : await db.from("settings").delete().eq("key", key);
+    CUSTOM.at = 0;
+    await say(error ? "ما انحفظ، عيدها" : o.act === "reply" ? "تمام ✅ من يگولون «" + k + "» أرد: " + v : "لغيت الرد على «" + k + "»"); return true;
+  }
+  if (o.act === "daily") {
+    const hm = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(o.time || "")), v = String(o.text || "").trim().slice(0, 1000);
+    if (!hm || !v || foreign(v)) { await say("اكتبلي الوقت والنص، مثل: كل يوم الساعة 8 الصبح دز صباح الخير"); return true; }
+    const time = hm[1].padStart(2, "0") + ":" + hm[2];
+    const { error } = await db.from("settings").upsert({ key: "daily:" + time, value: JSON.stringify({ v, last: "" }) }, { onConflict: "key" });
+    await say(error ? "ما انحفظ، عيدها" : "تمام ✅ كل يوم " + time + " أدز بالكروب:\n" + v); return true;
+  }
+  if (o.act === "undaily") { const { error } = await db.from("settings").delete().like("key", "daily:%"); await say(error ? "ما انلغت، عيدها" : "لغيت الرسائل اليومية"); return true; }
   if (!["pin", "unpin", "delete"].includes(o.act)) return false;
   if (!re) { await say("رد على الرسالة نفسها وكلي شنو أسوي بيها"); return true; }
   const p = { chat_id, message_id: re.message_id };
@@ -2386,7 +2431,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t) || await onCustom(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -2517,6 +2562,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.status) return json({ status: await botStatus(), ask: ["حالة البوت", "وضع البوصلة؟", "شلون حالة الجو"].map((x) => [x, statusAsk(x)]) });
     if (body.action === "chat_test" && body.help) return json({ help: OWNER_HELP, ask: ["أوامري", "الأوامر؟", "شنو اوامري", "اوامر المطعم"].map((x) => [x, helpAsk(x)]) });
     if (body.action === "chat_test" && body.fun) { const uid = (await todayCounts())[0]?.[0] || 1; return json({ fun: await Promise.all(["كت", "صراحة", "مثل", "حظي", "تفاعلي", "المتفاعلين", "كت الشجرة"].map(async (x) => { const k = funAsk(x); return [x, k ? await funText(k, uid, 0) : null]; })), ...(await chatAI("شتگول بحچيه؟", OTHER + "باچر ماكو دوام والكل يغيب", "A", [])) }); }
+    if (body.action === "chat_test" && body.cmd) return json({ cmd: await Promise.all((body.cmd as string[]).slice(0, 8).map(async (x) => [x, await order(String(x), false)])), hit: customHit([{ k: "صباح الخير", v: "صباح النور" }], "صباح الخير يا جماعة")?.v, miss: customHit([{ k: "خير", v: "x" }], "اختيار") || null, due: [dailyDue("08:00", "", Date.parse("2027-01-01T05:10:00Z")), dailyDue("08:00", "2027-01-01", Date.parse("2027-01-01T05:10:00Z")), dailyDue("08:00", "", Date.parse("2027-01-01T06:00:00Z"))] });
     if (body.action === "chat_test" && body.keep) return json({ keep: await Promise.all((body.keep as string[]).map(async (x) => { const a = keepAsk(String(x)); return [x, a, a && "who" in a && a.who ? (await keepFind(a.who)).length : null]; })) });
     if (body.action === "chat_test" && body.race) return json({ race: raceSim(), terms: await termBank(5), ask: ["تحدي المصطلحات", "المصطلحات", "مصطلح"].map((x) => [x, raceAsk(x)]) });
     if (body.action === "chat_test" && body.dusk) {
@@ -2550,7 +2596,7 @@ Deno.serve(async (req) => {
     if (body.action === "review") return json({ text: await selfReview() });
     if (body.action === "archive_examples") return json(await archiveExamples());
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
-    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(fireRems().catch((e) => console.error("edu rem", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(digest().catch((e) => console.error("edu digest", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
+    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(fireDaily().catch((e) => console.error("edu daily", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(fireRems().catch((e) => console.error("edu rem", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(digest().catch((e) => console.error("edu digest", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });
   }
   if (body.action === "map_get") return json({ ok: true, ov: await mapGet() });

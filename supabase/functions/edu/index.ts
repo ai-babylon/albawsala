@@ -905,6 +905,66 @@ async function placeOf(id: number): Promise<{ state: "staff" | "ab" | "other" | 
   const ab = (st || []).find((x: any) => x.grp === "A" || x.grp === "B"); if (ab) return { state: "ab", grp: ab.grp, name: ab.full_name };
   const other = (st || []).find((x: any) => /^[C-F]$/.test(x.grp || "")); return other ? { state: "other", grp: other.grp, name: other.full_name } : { state: "unknown" };
 }
+// استثناء من التصفية (للمالك بالخاص): «استثناء @يوزر أو الاسم أو الرقم»، و«الاستثناءات» للقائمة والإلغاء
+function keepAsk(t: string): { list: true } | { who: string } | null {
+  const x = t.trim(); if (/^(?:ال)?[اإ]ستثناءات$/.test(x)) return { list: true };
+  const g = /^(?:[اإ]ستثناء|[اإ]ستثني|[اإ]ستثن)(?:\s+([\s\S]{0,80}))?$/.exec(x); return g ? { who: (g[1] || "").trim() } : null;
+}
+const keepBtn = (text: string, act: string, id: string) => ({ text, callback_data: "keep:" + act + ":" + id });
+const keepKey = (id: string) => id.startsWith("u_") ? "clean_skip_u:" + id.slice(2).toLowerCase() : "clean_skip:" + id;
+async function keepFind(who: string): Promise<{ id: string; label: string }[]> {
+  if (/^\d{5,15}$/.test(who)) return [{ id: who, label: who }];
+  const un = /^@?([A-Za-z]\w{3,31})$/.exec(who)?.[1];
+  const [{ data: all }, { data: links }] = await Promise.all([db.from("students").select("tg_id, username, full_name, grp").limit(2000), db.from("tg_links").select("web_id, tg_id").limit(2000)]);
+  const words = nrm(who).split(" ").filter(Boolean);
+  const hit = (all || []).filter((x: any) => un ? String(x.username || "").toLowerCase() === un.toLowerCase() : words.every((v) => nrm(String(x.full_name || "")).split(" ").includes(v)));
+  const out = new Map<string, string>();
+  for (const x of hit as any[]) { const id = Number((links || []).find((l: any) => String(l.web_id) === String(x.tg_id))?.tg_id || x.tg_id); if (id > 0) out.set(String(id), x.full_name + " (كروب " + (x.grp || "؟") + ")"); }
+  if (!out.size && un) out.set("u_" + un, "@" + un);
+  return [...out].map(([id, label]) => ({ id, label }));
+}
+async function keepAdd(owner: number, id: string, label: string) {
+  const say = (text: string, kb?: any[][]) => tgApi("sendMessage", { chat_id: owner, text, ...(kb ? { reply_markup: { inline_keyboard: kb } } : {}) });
+  const { error } = await db.from("settings").upsert({ key: keepKey(id), value: label.slice(0, 80) }, { onConflict: "key" });
+  if (error) { await say("⚠️ ما انحفظ الاستثناء، عيدها"); return; }
+  await logEv("keep", label);
+  let more = "";
+  const pg = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  if (pg && !id.startsWith("u_")) {
+    const cm: any = await tgApi("getChatMember", { chat_id: Number(pg), user_id: Number(id) });
+    if (!["member", "administrator", "creator", "restricted"].includes(cm?.result?.status)) {
+      const l: any = await tgApi("createChatInviteLink", { chat_id: Number(pg), member_limit: 1, expire_date: Math.floor(Date.now() / 1000) + 86400 });
+      more = l?.ok ? "\n\nهو مو بالكروب هسه. دزله هذا الرابط (لشخص واحد، ٢٤ ساعة):\n" + l.result.invite_link : "\n\nهو مو بالكروب هسه، ضيفه إنت لأن ما كدرت أسوي رابط.";
+    }
+  }
+  await say("✅ استثنيته: " + label + "\nالتصفية ما تشيله بعد." + more, [[keepBtn("↩️ إلغاء الاستثناء", "d", id)]]);
+}
+async function onKeep(m: any, t: string): Promise<boolean> {
+  const ask = keepAsk(t); if (!ask || !(await ownerIds()).includes(Number(m.from.id))) return false;
+  const say = (text: string, kb?: any[][]) => tgApi("sendMessage", { chat_id: m.from.id, text, ...(kb ? { reply_markup: { inline_keyboard: kb } } : {}) });
+  if ("list" in ask) {
+    const { data } = await db.from("settings").select("key, value").like("key", "clean_skip%").limit(50);
+    const kb = (data || []).map((r: any) => { const id = String(r.key).startsWith("clean_skip_u:") ? "u_" + r.key.slice(13) : String(r.key).slice(11); return [keepBtn("❌ " + (r.value && !/^\d{4}-/.test(r.value) ? r.value : id), "d", id)]; });
+    await say(kb.length ? "المستثنين من التصفية (اضغط حتى تلغي الاستثناء):" : "ماكو أحد مستثنى.", kb.length ? kb : undefined); return true;
+  }
+  if (!ask.who) { await say("اكتب: استثناء وبعدها اليوزر أو الاسم أو رقم الحساب\nمثال: استثناء @username\nوللقائمة: الاستثناءات"); return true; }
+  const found = await keepFind(ask.who);
+  if (!found.length) await say("ما لگيته بالتطبيق. دز يوزره (@) أو رقم حسابه.");
+  else if (found.length === 1) await keepAdd(Number(m.from.id), found[0].id, found[0].label);
+  else await say("يا واحد تقصد؟", found.slice(0, 8).map((x) => [keepBtn("✅ " + x.label, "a", x.id)]));
+  return true;
+}
+async function onKeepBtn(cq: any, act: string, id: string) {
+  const done = (text?: string) => tgApi("answerCallbackQuery", { callback_query_id: cq.id, ...(text ? { text, show_alert: true } : {}) });
+  if (!(await ownerIds()).includes(Number(cq.from.id))) return done("هذا الزر للمالك فقط");
+  await done();
+  if (act === "d") {
+    const { error } = await db.from("settings").delete().eq("key", keepKey(id));
+    await tgApi("sendMessage", { chat_id: cq.from.id, text: error ? "⚠️ ما انلغى، عيدها" : "انلغى الاستثناء، ويرجع يشمله فحص التصفية." }); return;
+  }
+  const label = (cq.message?.reply_markup?.inline_keyboard || []).flat().find((b: any) => b.callback_data === cq.data)?.text || id;
+  await keepAdd(Number(cq.from.id), id, String(label).replace(/^✅ (?:استثناء )?/, ""));
+}
 async function onClean(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type)) return;
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "clean_off"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
@@ -919,6 +979,7 @@ async function onClean(m: any, t: string) {
   const joined = Array.isArray(m.new_chat_members) ? m.new_chat_members : [], people = joined.length ? joined : m.sender_chat || m.left_chat_member ? [] : [m.from];
   for (const u of people) {
     if (!u?.id || u.is_bot) continue;
+    if (u.username && (await db.from("settings").select("key").eq("key", "clean_skip_u:" + String(u.username).toLowerCase())).data?.length) continue;
     const p = await placeOf(u.id);
     if (p.state === "other") {
       const cm: any = await tgApi("getChatMember", { chat_id: m.chat.id, user_id: u.id }); if (!["member", "restricted"].includes(cm?.result?.status)) continue;
@@ -926,7 +987,7 @@ async function onClean(m: any, t: string) {
       const d: any = await tgApi("banChatMember", { chat_id: m.chat.id, user_id: u.id }); if (!d?.ok) { console.error("edu clean", d?.description); continue; }
       await tgApi("unbanChatMember", { chat_id: m.chat.id, user_id: u.id, only_if_banned: true });
       await tgApi("sendMessage", { chat_id: m.chat.id, text: "🧹 تصفية تلقائية: تم إخراج عضو مو من كروب A أو B" });
-      for (const o of await ownerIds()) await tgApi("sendMessage", { chat_id: o, text: "🧹 شلت " + (p.name || u.first_name || "عضو") + " من الكروب، مسجل بكروب " + p.grp });
+      for (const o of await ownerIds()) await tgApi("sendMessage", { chat_id: o, text: "🧹 شلت " + (p.name || u.first_name || "عضو") + " من الكروب، مسجل بكروب " + p.grp, reply_markup: { inline_keyboard: [[keepBtn("✅ استثناء " + String(p.name || u.first_name || "").slice(0, 30), "a", String(u.id))]] } });
     } else if (p.state === "unknown") { // مرة وحدة لكل شخص
       const { error } = await db.from("settings").insert({ key: "clean_ask:" + u.id, value: new Date().toISOString() }); if (error) continue;
       const name = String(u.first_name || "عضو").replace(/[<>&]/g, "");
@@ -2266,6 +2327,7 @@ async function onMsg(m: any) {
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
+  if (!isStart && !m.forward_origin && !m.forward_date && await onKeep(m, t)) return;
   if (!isStart && !m.forward_origin && !m.forward_date && (await ownerIds()).includes(Number(m.from.id)) && await onTeach(m, bareOf(t))) return;
   if (parseAdd(t) && !m.forward_origin && !m.forward_date) { const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle(); if (a?.role === "owner") { (globalThis as any).EdgeRuntime.waitUntil(onAdd(m, t).then((x) => x || tgApi("sendMessage", { chat_id: m.from.id, text: "اكتب ما تريد إضافته، مثل:\nضيف كوز برمجة عملي لكروب A يوم الثلاثاء الساعة 8:30 بـ Lab 1" })).catch((e) => console.error("edu add", String(e)))); return; } }
   // رمز الدخول: /start أو /code أو كلمة «رمز/كود» — إلا رابط ربط الحساب (L...)
@@ -2329,6 +2391,7 @@ async function onUpdate(u: any) {
   if (u?.edited_message) { try { await onWords(u.edited_message, String(u.edited_message.text || "").trim(), true); } catch (e) { console.error(e); } return; } // تعديل الرسالة لإضافة كلمة ممنوعة
   if (u?.message) { try { await onMsg(u.message); } catch (e) { console.error(e); } return; }
   const cq = u?.callback_query; if (!cq) return;
+  const kp = /^keep:(a|d):(\d{5,15}|u_\w{3,32})$/.exec(String(cq.data || "")); if (kp) { try { await onKeepBtn(cq, kp[1], kp[2]); } catch (e) { console.error("edu keep", String(e)); } return; }
   const tom = /^tom:(y|n|ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (tom) { try { await onTomBtn(cq, tom[1], tom[2]); } catch (e) { console.error("edu tom", String(e)); } return; }
   const ad = /^add:(ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (ad) { try { await onAddBtn(cq, ad[1] === "ok", ad[2]); } catch (e) { console.error("edu add", String(e)); } return; }
   const mf = /^maf:(j|go|me|a|end|c):(maf[\w-]{12})(?::(\d{1,2}))?$/.exec(String(cq.data || "")); if (mf) { try { await onMafBtn(cq, mf[1], mf[2], mf[3] === undefined ? -1 : Number(mf[3])); } catch (e) { console.error("edu maf", String(e)); } return; }
@@ -2388,6 +2451,7 @@ Deno.serve(async (req) => {
       return json({ probe });
     }
     if (body.action === "chat_test" && body.poke) return json({ poke: (body.poke as string[]).map((x) => [x, isPoke(String(x), false)]), reply: isPoke("انت غبي", true), acts: [1, 2, 3, 4].map(pokeAct) });
+    if (body.action === "chat_test" && body.keep) return json({ keep: await Promise.all((body.keep as string[]).map(async (x) => { const a = keepAsk(String(x)); return [x, a, a && "who" in a && a.who ? (await keepFind(a.who)).length : null]; })) });
     if (body.action === "chat_test" && body.race) return json({ race: raceSim(), terms: await termBank(5), ask: ["تحدي المصطلحات", "المصطلحات", "مصطلح"].map((x) => [x, raceAsk(x)]) });
     if (body.action === "chat_test" && body.dusk) {
       const g: Maf = { chat: 0, by: 1, w: true, p: [1, 2, 3, 4, 5].map((x) => ({ id: x, name: "لاعب" + x, role: x === 1 ? "m" : "c" })), phase: "day", day: 1, votes: {}, n: 0 };

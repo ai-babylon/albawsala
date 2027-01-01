@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Supabase Edge Function: edu — يطابق أسماء الطلاب ويا ملف الايميلات الجامعية ويدز لكل طالب ايميله ورمزه بالخاص عن طريق البوت
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -804,6 +805,38 @@ async function judge(lines: string[]) {
   return flash(r.text || "");
 }
 // حجز بالوقت: مرة وحدة كل فترة، حتى لو وصلت رسائل سوه
+const scrubData = (x: unknown) => typeof x === "string" ? x.replace(/@\w{4,}/g, "@user").replace(/(?:\+?964|0)7[\d ]{8,12}|[٠0]٧[٠-٩ ]{8,12}/g, "[رقم]").replace(/[\w.+-]+@[\w-]+\.\w+/g, "[ايميل]") : x;
+async function allRows(table: string, cols: string, order: string) {
+  const out: any[] = [];
+  for (let p = 0; p < 60; p++) { const { data, error } = await db.from(table).select(cols).order(order).range(p * 1000, p * 1000 + 999); if (error) throw new Error(table + ": " + error.message); out.push(...(data || [])); if ((data || []).length < 1000) break; }
+  return out;
+}
+async function dataBackup() {
+  const owner = (await db.from("admins").select("tg_id").eq("role", "owner").limit(1).maybeSingle()).data?.tg_id; if (!owner) return "no owner";
+  const mem = await allRows("bot_memory", "user_id, notes, off", "user_id"), off = new Set(mem.filter((m) => m.off).map((m) => Number(m.user_id)));
+  const al = (u: any) => u == null ? null : Number(u) === Number(owner) ? "owner" : Number(u) === 0 ? "group" : "u" + createHash("md5").update(u + "bws").digest("hex").slice(0, 6);
+  const ok = (...u: any[]) => u.every((x) => !off.has(Number(x)));
+  const msgs = (await allRows("group_msgs", "id, user_id, reply_uid, text, created_at", "id")).filter((g) => ok(g.user_id)).map((g) => ({ t: String(g.created_at).slice(0, 16), u: al(g.user_id), r: al(g.reply_uid), x: scrubData(g.text) }));
+  const chats = (await allRows("bot_chat", "id, user_id, q, a", "id")).filter((c) => ok(c.user_id)).map((c) => ({ u: al(c.user_id), q: scrubData(c.q), a: scrubData(c.a) }));
+  const ex = (await allRows("bot_examples", "id, q_uid, a_uid, q, a, by_owner", "id")).filter((e) => ok(e.q_uid, e.a_uid)).map((e) => ({ u: al(e.q_uid), au: al(e.a_uid), q: scrubData(e.q), a: scrubData(e.a), by_owner: e.by_owner }));
+  const facts = (await allRows("bot_facts", "id, user_id, kind, fact", "id")).filter((x) => ok(x.user_id)).map((x) => ({ u: al(x.user_id), kind: x.kind, fact: scrubData(x.fact) }));
+  const notes = mem.filter((m) => !m.off).map((m) => ({ u: al(m.user_id), notes: m.notes }));
+  const seen = new Set<string>(), pairs = [...ex.filter((e) => e.by_owner).map((e) => [e.q, e.a, "owner_reply"]), ...chats.map((c) => [c.q, c.a, "bot_reply"])].filter(([q, a]) => { const k = q + "|" + a; if (!String(q || "").trim() || !String(a || "").trim() || seen.has(k)) return false; seen.add(k); return true; }).map(([q, a, source]) => ({ source, messages: [{ role: "user", content: q }, { role: "assistant", content: a }] }));
+  const day = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const files: [string, any[], string][] = [["train_pairs", pairs, "أزواج جاهزة للتدريب، وowner_reply هو أسلوبك"], ["group_messages", msgs, "رسائل الكروب (u المرسل، r المردود عليه، owner = إنت)"], ["chats_examples_facts", [...chats, ...ex, ...facts, ...notes], "سوالف البوت وأمثلته وملاحظاته"]];
+  let sent = 0;
+  for (const [name, rows, what] of files) {
+    const fd = new FormData();
+    fd.append("chat_id", String(owner));
+    fd.append("caption", "#بيانات_التدريب " + day + "\n" + name + ": " + rows.length + " سطر، " + what + ".\nمحفوظة لتدريب مودل مستقبلي. الأسماء رموز، بس بيها كلام الطلاب، لا تنشرها.");
+    fd.append("document", new Blob([rows.map((r) => JSON.stringify(r)).join("\n")], { type: "application/jsonl" }), "bawsala_" + name + "_" + day + ".jsonl");
+    const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`, { method: "POST", body: fd }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) sent++;
+  }
+  const res = day + " " + sent + "/" + files.length + " pairs=" + pairs.length + " msgs=" + msgs.length;
+  await db.from("settings").upsert({ key: "dataset_last", value: res }, { onConflict: "key" });
+  return res;
+}
 async function claim(key: string, secs: number) {
   const { data } = await db.from("settings").update({ value: new Date().toISOString() }).eq("key", key).lt("value", new Date(Date.now() - secs * 1000).toISOString()).select("key");
   return !!data?.length;
@@ -2656,7 +2689,7 @@ Deno.serve(async (req) => {
     if (body.action === "review") return json({ text: await selfReview() });
     if (body.action === "archive_examples") return json(await archiveExamples());
     if (body.action === "resend") return json({ ok: true, ...(await resendAll()) });
-    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(fireDaily().catch((e) => console.error("edu daily", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(fireRems().catch((e) => console.error("edu rem", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(digest().catch((e) => console.error("edu digest", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
+    if (body.action === "auto") { const r = await sendAll(false, [], true); const q = await askAll(); (globalThis as any).EdgeRuntime.waitUntil(claim("dataset_at", 3 * 86400).then((due) => due ? dataBackup() : "").catch((e) => console.error("edu data", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(fireDaily().catch((e) => console.error("edu daily", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(fireRems().catch((e) => console.error("edu rem", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(askTomorrow().catch((e) => console.error("edu tom", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(claim("persona_at", 12 * 3600).then((due) => due ? persona() : null)); (globalThis as any).EdgeRuntime.waitUntil(digest().catch((e) => console.error("edu digest", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(learn().then((x) => console.log("edu learn", JSON.stringify(x))).catch((e) => console.error("edu learn", String(e)))); return json({ ok: true, sent: r.sent, asked: q.sent }); } // كل 5 دقايق: التعلم دائم
     return json({ ok: true, ...(await sendAll(!!body.dry, Array.isArray(body.allow) ? body.allow.map(String) : [])) });
   }
   if (body.action === "map_get") return json({ ok: true, ov: await mapGet() });

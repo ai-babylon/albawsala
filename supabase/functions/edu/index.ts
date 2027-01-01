@@ -988,7 +988,7 @@ async function botStatus(): Promise<string> {
   const count = async (table: string) => (await db.from(table).select("*", { count: "exact", head: true }).gte("created_at", since)).count ?? "؟";
   const [msgs, replies, warns, games] = await Promise.all([count("group_msgs"), count("bot_chat"), count("bot_warns"), db.from("bot_drafts").select("*", { count: "exact", head: true }).gte("created_at", since).or("id.like.maf*,id.like.bra*,id.like.rac*").then((r: any) => r.count ?? "؟")]);
   const kept = (await db.from("settings").select("*", { count: "exact", head: true }).like("key", "clean_skip%")).count ?? "؟";
-  return "📊 حالة البوت (آخر ٢٤ ساعة)\n\n💬 رسائل الكروب المحفوظة: " + msgs + "\n🤖 ردود البوت: " + replies + "\n🎮 ألعاب وفعاليات: " + games + "\n⚠️ تحذيرات قائمة: " + warns + "\n✅ مستثنين من التصفية: " + kept + "\n🔑 مفاتيح الرد: " + gemKeys().length + " من 2\n🧐 المشرف: " + (Deno.env.get("GEMINI_KEY_3") ? "شغال" : "مطفي (ينقصه GEMINI_KEY_3)");
+  return "📊 حالة البوت (آخر ٢٤ ساعة)\n\n💬 رسائل الكروب المحفوظة: " + msgs + "\n🤖 ردود البوت: " + replies + "\n🎮 ألعاب وفعاليات: " + games + "\n⚠️ تحذيرات قائمة: " + warns + "\n✅ مستثنين من التصفية: " + kept + "\n🔑 مفاتيح الرد: " + gemKeys().length + "\n🧐 المشرف: " + (bossName() ? "شغال (" + bossName() + ")" : "مطفي (ماكو مفتاح ثاني)");
 }
 const helpAsk = (t: string) => /^(?:اوامر|اوامري|الاوامر|شنو (?:هي )?(?:اوامري|الاوامر))[؟?]?$/.test(nrm(t));
 const OWNER_HELP = "🧭 أوامرك\n\nبالخاص ويا البوت:\n• حالة البوت\n• استثناء @يوزر (أو الاسم أو رقم الحساب)\n• الاستثناءات\n• تعلم: …… (تعليمة جديدة للبوت)\n• الصح: …… (تصحيح غلط، رد على رسالته أو اكتبها وراه)\n• امتحن البوت\n• تقرير البوت\n\nبكروب الطلاب:\n• اكتم / افتح الكتم (رد على رسالته)\n• طرده (رد على رسالته)\n• احظر كلمة ……\n• وقف المحادثة / شغل المحادثة\n• وقف الإشراف / شغل الإشراف\n• وقف التصفية / شغل التصفية\n• وقف التعلم / شغل التعلم\n• بوت هاي بنية / بوت هذا ولد (رد على رسالته)\n• بوت احميه / بوت شيل الحماية (رد على رسالته)\n• بوت رحب بـ(الاسم) أو رد على رسالته «بوت رحب بيه»\n• بوت جيبلي اسم طالب (أو طالبة، أو من كروب B)\n• ملف التدريب ينزل بقناة المحادثات كل ليلة\n\nأوامر بكلامك (بالكروب، ناديني):\n• دز / انشر ……\n• ثبّت / امسح (رد على الرسالة)\n• سوي تصويت ……\n• إذا واحد گال (كلمة) رد (الرد)\n• الغي الرد على (كلمة)\n• كل يوم الساعة 8 دز ……\n• الغي الرسالة اليومية\n• الي ما أعرفه أسجله حتى ينضاف";
@@ -1297,7 +1297,11 @@ const FAST = [...LITE, ...FLASH, ...GEMMA];
 // الأقوى إذا تأخر أو انشغل نتخطاه 5 دقايق، حتى ما ينتظر الطالب على الفاضي
 const SLOW = new Map<string, number>();
 // مفاتيح المحادثة: الموجود منها بس
-const gemKeys = () => [GEMINI_KEY, Deno.env.get("GEMINI_KEY_2")].filter(Boolean) as string[];
+// أسماء المالك لمفاتيحه. القيمة تنستعمل بس إذا شكلها مفتاح Gemini، حتى سر ثاني ما ينرسل لكوكل
+const EXTRA_KEYS = ["GEMINI_KEY_3", "int pot", "int ahopa", "the pot", "di", "GEMINI_KEY_2"];
+const keyVal = (n: string) => { const v = (Deno.env.get(n) || "").trim(); return /^(?:AIza|AQ\.)[\w.-]{20,}$/.test(v) ? v : ""; };
+const bossName = () => EXTRA_KEYS.find(keyVal) || ""; // أول مفتاح شغال للمشرف، والباقي يساعدون بالرد
+const gemKeys = () => [...new Set([GEMINI_KEY, ...EXTRA_KEYS.filter((n) => n !== bossName()).map(keyVal)])].filter(Boolean) as string[];
 // الي مرتاح بس، وإذا الكل تعبان نجربهم كلهم (البوت ما يسكت)
 function gemOrder(list: string[], now = Date.now()) { const ok = list.filter((m) => now >= (SLOW.get(m) || 0)); return ok.length ? ok : list; }
 const dayQuota = (j: any): string => (j?.error?.details || []).flatMap((d: any) => d.violations || []).map((v: any) => String(v.quotaId || "")).find((id: string) => /PerDay/i.test(id)) || "";
@@ -1615,7 +1619,7 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   const hard = owner || study || !!play || !!bot || q.length > 25 || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
   const roast = rami && !owner && (await db.from("settings").select("value").eq("key", "rami_roast").maybeSingle()).data?.value !== "0";
   const out = await gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys, roast ? contents.slice(-1) : contents, { temp: owner || sched ? 0.1 : 0.5, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw)))); // للمالك يبقى اليوزر مثل ما هو
-  const boss2 = Deno.env.get("GEMINI_KEY_3");
+  const boss2 = keyVal(bossName());
   if (!boss2 || roast || !out.text || await review(sys, q, out.text, boss2)) return out;
   await logEv("judge", q.slice(0, 120) + " ← " + out.text.slice(0, 160));
   return { text: "ما متأكد من هالمعلومة، شوف التطبيق أو اسأل الشعبة", model: "judge" };
@@ -2920,7 +2924,8 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.guard) return json({ guard: ["بوت احميه", "بوت احمي هذا", "يا بوت شيل الحماية", "بوت الغي حمايته", "احميه", "بوت احمينا من الامتحان"].map((x) => [x, guardCmd(x)]) });
     if (body.action === "chat_test" && body.ohelp) return json({ ohelp: OWNER_HELP });
     if (body.action === "chat_test" && body.names) { const x: any = await pickStudent(false, ""); return json({ names: ["يا بوت رحب بمحمد ماجد", "يا بوصلة رحب بضيفك محمد", "بوت رحب بيه", "بوت جيبلي اسم طالب", "يا بوصلة اختار اسم طالبة من كروب b", "رحب بمحمد"].map((v) => [v, nameCmd(v)]), found: (await keepFind("محمد ماجد")).length, picked: !!x }); }
-    if (body.action === "chat_test" && body.judge) { const info = await factsC("", false, false); return json({ judge: await Promise.all((body.judge as string[][]).slice(0, 4).map(async ([q, a]) => [a, await review(info, q, a, Deno.env.get("GEMINI_KEY_3") || GEMINI_KEY!)])), third: !!Deno.env.get("GEMINI_KEY_3"), second: !!Deno.env.get("GEMINI_KEY_2") }); }
+    if (body.action === "chat_test" && body.judge) { const info = await factsC("", false, false); return json({ judge: await Promise.all((body.judge as string[][]).slice(0, 4).map(async ([q, a]) => [a, await review(info, q, a, keyVal(bossName()) || GEMINI_KEY!)])), boss: bossName(), replyKeys: gemKeys().length }); }
+    if (body.action === "chat_test" && body.keys) return json({ keys: await Promise.all(["gmine k", ...EXTRA_KEYS].filter((n) => Deno.env.get(n)).map(async (n) => { const v = n === "gmine k" ? GEMINI_KEY : keyVal(n); if (!v) return [n, "not a gemini key"]; const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent", { method: "POST", signal: AbortSignal.timeout(20000), headers: { "Content-Type": "application/json", "x-goog-api-key": v }, body: JSON.stringify({ contents: [{ parts: [{ text: "ok" }] }], generationConfig: { maxOutputTokens: 5 } }) }).catch(() => null); const j: any = await r?.json().catch(() => null); return [n, r?.status || 0, j?.error?.status || "", n === bossName() ? "reviewer" : "reply"]; })), boss: bossName() });
     if (body.action === "chat_test" && body.envnames) return json({ envnames: Object.keys(Deno.env.toObject()).filter((n) => !/^(SUPABASE_|SB_|DENO_)/.test(n)) }); // أسماء الأسرار فقط، بدون قيم
     if (body.action === "chat_test" && body.exam) return json({ exam: await runExam(), report: await botReport() });
     if (body.action === "chat_test" && body.orders) return json({ orders: await Promise.all((body.orders as string[]).slice(0, 8).map(async (x) => { const o: any = await order(x, false); return [x, o?.act || "", !!o && o.act !== "none" && saidVerb(o.act, x), o?.text || o?.question || o?.who || ""]; })) });

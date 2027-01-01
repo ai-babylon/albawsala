@@ -1512,6 +1512,8 @@ async function weekText(grp: string) {
   const changes = (ch || []).map((c: any) => { const l: any = tt.find((x: any) => x.id === c.lecture_id); return l ? "⚠️ " + c.date + " " + l.course + ": " + [c.type, c.new_room, c.note].filter(Boolean).join(" ") : ""; }).filter(Boolean);
   return ["🗓 الجدول الأسبوعي" + (mine.length === 1 ? " — كروب " + mine[0] : ""), ...days, ...changes, "إذا أكو تبليغ أحدث بتأجيل، هو الأصح."].join("\n\n");
 }
+// وعد بآخر الرد («هسه أجاوبها») البوت ما يوفي بيه: ينقص إذا بقى كلام قبله
+const noPromise = (t: string) => t.replace(/\s*[،,.]?\s*(?:و ?)?(?:هسه|هسة|هسا) (?:راح )?[أا](?:رد|جاوب)\S*(?: (?:عليها|عليه|عليهم))?\s*[.!]?\s*$/, "").trim() || t;
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
   if (wantsWeek(q)) { const w = await weekText(grp); if (w) return { text: w, model: "table" }; }
   if (CRISIS.test(nrm(q))) return { text: CRISIS_TEXT, model: "fixed" };
@@ -1526,7 +1528,7 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
     + " وإذا السؤال برمجي: انطي الحل وسببه وبديل أحسن إذا أكو." : "", LIMITS].filter(Boolean).join("\n\n");
   const hard = owner || study || !!play || !!bot || q.length > 25 || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
   const roast = rami && !owner && (await db.from("settings").select("value").eq("key", "rami_roast").maybeSingle()).data?.value !== "0";
-  return gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys, roast ? contents.slice(-1) : contents, { temp: owner ? 0.2 : 0.5, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))); // للمالك يبقى اليوزر مثل ما هو
+  return gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys, roast ? contents.slice(-1) : contents, { temp: owner ? 0.2 : 0.5, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw)))); // للمالك يبقى اليوزر مثل ما هو
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية
 async function smart(q: string, hist: any[]): Promise<{ send?: Lec[]; text?: string; model?: string } | null> {

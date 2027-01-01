@@ -696,6 +696,36 @@ async function isRepOf(uid: number, sec: number) {
   const [{ data: a }, { data: d }] = await Promise.all([db.from("admins").select("role, section").eq("tg_id", uid).maybeSingle(), db.from("settings").select("value").eq("key", "deputy:" + uid).maybeSingle()]);
   return (a?.role === "rep" && a.section === sec) || d?.value === String(sec);
 }
+// «منشن الكل» للممثل بكروبه (وللمالك)، و«هذا منو» / «منو دزه» بالرد على رسالة
+async function onStaffCmd(m: any, t: string): Promise<boolean> {
+  if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.sender_chat || m.forward_origin) return false;
+  const x = nrm(t).replace(/^(?:يا )?(?:بوت |بوصله )/, ""), all = /^(?:منشن (?:ال)?(?:كل|جميع)|منشنهم(?: كلهم)?|تاك (?:ال)?(?:كل|جميع))(?= |$)/.test(x), who = /^(?:هذا منو|هاي منو|منو هذا|منو هاي|منو دزه|منو دز (?:هذا )?(?:ال)?ملف)[ ؟?]*$/.test(x);
+  if (!all && !(who && m.reply_to_message?.from?.id)) return false;
+  const sec = await secOf(m.chat.id); if (!sec) return false;
+  const staff = (await ownerIds()).includes(Number(m.from.id)) || await isRepOf(Number(m.from.id), sec);
+  const say = (chat_id: number, text: string, entities?: any[]) => tgApi("sendMessage", { chat_id, text, ...(entities ? { entities } : {}), ...(chat_id === m.chat.id ? { reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } } : {}) });
+  if (who) {
+    const u = m.reply_to_message.from; if (u.is_bot) return false;
+    const tgName = [u.first_name, u.last_name].filter(Boolean).join(" ");
+    if (!staff) { if (!/دز/.test(x)) return false; await say(m.chat.id, "دزه " + tgName); return true; }
+    if (isHidden(await hidden(), u)) return true;
+    const p = (await namesOf([Number(u.id)])).get(Number(u.id));
+    await say(Number(m.from.id), p ? "هذا " + p.name + (p.grp ? " (كروب " + p.grp + ")" : "") + "\nاسمه بالتلي: " + tgName : "ما مربوط بالتطبيق، اسمه بالتلي: " + tgName); return true;
+  }
+  if (!staff) return false;
+  if (!(await claim("mention_at:" + sec, 30 * 60))) { await say(m.chat.id, "انعمل منشن قبل شوية، انتظر نص ساعة"); return true; }
+  const { data: st } = await db.from("students").select("tg_id, full_name").in("grp", SECS[sec - 1]).limit(300);
+  const { data: ln } = await db.from("tg_links").select("web_id, tg_id").limit(2000);
+  const L = (st || []).map((r: any) => ({ id: Number((ln || []).find((l: any) => String(l.web_id) === String(r.tg_id))?.tg_id || r.tg_id), name: String(r.full_name || "").trim().split(/\s+/).slice(0, 2).join(" ") })).filter((r) => r.id > 0 && r.name);
+  const note = m.text.replace(/^.*?(?:الكل|الجميع|منشنهم(?: كلهم)?)/, "").trim().slice(0, 300);
+  for (let i = 0; i < L.length; i += 5) { // تلكرام ينبه أول 5 بكل رسالة
+    let text = i === 0 && note ? note + "\n" : ""; const entities: any[] = [];
+    for (const p of L.slice(i, i + 5)) { entities.push({ type: "text_mention", offset: text.length, length: p.name.length, user: { id: p.id } }); text += p.name + " ، "; }
+    await say(m.chat.id, text.replace(/ ، $/, ""), entities);
+    await new Promise((ok) => setTimeout(ok, 1200));
+  }
+  return true;
+}
 async function onSecLink(m: any, t: string): Promise<boolean> {
   if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.sender_chat || m.forward_origin) return false;
   const x = nrm(t), link = /^(?:يا )?(?:بوت |بوصله )?(ربط|فك ربط) (?:هذا )?(?:كروب )?(?:ال)?شعبه (2|3)$/.exec(x), dep = /^(?:يا )?(?:بوت |بوصله )?(هذا مساعد الممثل|هاي مساعده الممثل|شيل المساعد)$/.exec(x);
@@ -2838,7 +2868,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); if (await onSecLink(m, t)) return; await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || (!m.forward_origin && await onNameCmd(m, t)) || (!m.forward_origin && !!m.reply_to_message && await onGuard(m, t)) || (!m.forward_origin && !!m.reply_to_message && await onGender(m, t)) || await onHidden(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t) || await onCustom(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); if (await onSecLink(m, t) || await onStaffCmd(m, t)) return; await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || (!m.forward_origin && await onNameCmd(m, t)) || (!m.forward_origin && !!m.reply_to_message && await onGuard(m, t)) || (!m.forward_origin && !!m.reply_to_message && await onGender(m, t)) || await onHidden(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t) || await onCustom(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);

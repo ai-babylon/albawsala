@@ -1418,8 +1418,10 @@ async function onGender(m: any, t: string) {
 async function genderOf(from: any) {
   const set = (await db.from("settings").select("value").eq("key", "gender:" + from.id).maybeSingle()).data?.value;
   if (set === "f" || set === "m") return set;
-  const full = (await db.from("students").select("full_name").eq("tg_id", from.id).maybeSingle()).data?.full_name;
-  return genderOfName(full || from.first_name);
+  const { data: ln } = await db.from("tg_links").select("web_id").eq("tg_id", from.id);
+  const { data: st } = await db.from("students").select("full_name").in("tg_id", [from.id, ...(ln || []).map((x: any) => x.web_id)]);
+  for (const x of st || []) { const g = genderOfName(x.full_name); if (g) return g; }
+  return genderOfName(from.first_name);
 }
 const genderNote = (g: string) => "\n\n" + (g === "f" ? "الي يحچي وياك هسه بنية: خاطبها بصيغة المؤنث (شلونج، إلج)، وممنوع تكول إلها حبيبي أو حبيبتي أو عيني أو خويه أو يمعود أو أي تحبب." : g === "m" ? "الي يحچي وياك هسه ولد: خاطبه بالمذكر." : "ما تعرف الي يحچي ولد لو بنية: احچي بصيغة ما تحدد، وبدون حبيبي ولا عيني ولا خويه.");
 const deGirl = (x: string, g: string) => g === "m" ? x : x.replace(/(?:يا ?)?(?<![\u0621-\u064a])(?:حبيبي|حبيبتي|حياتي|خويه|خوية)(?![\u0621-\u064a])/g, "").replace(/ {2,}/g, " ").replace(/ ([،,.!؟?])/g, "$1").replace(/^[ ،,]+/, "").trim();

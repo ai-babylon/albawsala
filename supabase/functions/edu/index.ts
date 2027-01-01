@@ -724,7 +724,7 @@ async function isRepOf(uid: number, sec: number) {
 // «منشن الكل» للممثل بكروبه (وللمالك)، و«هذا منو» / «منو دزه» بالرد على رسالة
 async function onStaffCmd(m: any, t: string): Promise<boolean> {
   if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.sender_chat || m.forward_origin) return false;
-  const x = nrm(t).replace(/^(?:يا )?(?:بوت |بوصله )/, ""), all = /^(?:منشن (?:ال)?(?:كل|جميع)|منشنهم(?: كلهم)?|تاك (?:ال)?(?:كل|جميع))(?= |$)/.test(x), who = /^(?:هذا منو|هاي منو|منو هذا|منو هاي|منو دزه|منو دز (?:هذا )?(?:ال)?ملف)[ ؟?]*$/.test(x);
+  const x = nrm(t).replace(/^(?:يا )?(?:بوت |بوصله )/, ""), all = /^(?:منشن (?:ال)?(?:كل|جميع)|منشنهم(?: كلهم)?|تاك (?:ال)?(?:كل|جميع))(?= |$)/.test(x), who = /^(?:هذا منو|هاي منو|منو هذا|منو هاي|من هذا|هذا من|منو دزه|منو دز (?:هذا )?(?:ال)?ملف)(?: (?:هذا )?(?:ال)?(?:طالب|طالبه))?[ ؟?]*$/.test(x);
   if (!all && !(who && m.reply_to_message?.from?.id)) return false;
   const sec = await secOf(m.chat.id); if (!sec) return false;
   const staff = (await ownerIds()).includes(Number(m.from.id)) || await isRepOf(Number(m.from.id), sec);
@@ -735,7 +735,9 @@ async function onStaffCmd(m: any, t: string): Promise<boolean> {
     if (!staff) { if (!/دز/.test(x)) return false; await say(m.chat.id, "دزه " + tgName); return true; }
     if (isHidden(await hidden(), u)) return true;
     const p = (await namesOf([Number(u.id)])).get(Number(u.id));
-    await say(Number(m.from.id), p ? "هذا " + p.name + (p.grp ? " (كروب " + p.grp + ")" : "") + "\nاسمه بالتلي: " + tgName : "ما مربوط بالتطبيق، اسمه بالتلي: " + tgName); return true;
+    const n = p ? SECS.findIndex((g) => g.includes(p.grp)) + 1 : 0;
+    const d: any = await say(Number(m.from.id), p ? "الاسم: " + p.name + "\nالشعبة: " + (n || "غير محددة") + "\nالكروب: " + (p.grp || "غير محدد") + "\nاسمه بالتلي: " + tgName : "ما مربوط بالتطبيق، اسمه بالتلي: " + tgName);
+    if (!d?.ok) await say(m.chat.id, "افتح البوت بالخاص ودوس Start حتى أدزلك المعلومات"); return true;
   }
   if (!staff) return false;
   if (!(await claim("mention_at:" + sec, 30 * 60))) { await say(m.chat.id, "انعمل منشن قبل شوية، انتظر نص ساعة"); return true; }

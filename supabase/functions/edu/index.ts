@@ -650,6 +650,7 @@ async function draftAdd(raw: string, L = ["A", "B"]): Promise<{ none?: boolean; 
 }
 async function onAdd(m: any, t: string) { // المالك متأكد منه قبل النداء
   const d = await draftAdd(t); if (d.none) return false;
+  if (d.body?.exam_at && ALL_SEC.test(nrm(t))) { const b = forAll(d.body), e = await pubTask(b, "المالك", Number(m.from.id)); await tgApi("sendMessage", { chat_id: m.from.id, text: e ? "ما انضاف: " + e : "✅ رفعته للشعب الثلاث\n\n" + tomCard(b) }); return true; }
   const priv = m.chat.type === "private", say = (text: string, kb?: any) => tgApi("sendMessage", { chat_id: m.from.id, text: text.slice(0, 4000), ...(kb ? { reply_markup: { inline_keyboard: [kb] } } : {}) });
   let sent: any;
   if (d.ask) sent = await say(d.ask);
@@ -662,17 +663,28 @@ async function onAdd(m: any, t: string) { // المالك متأكد منه قب
   if (!priv) await tgApi("sendMessage", { chat_id: m.chat.id, reply_parameters: { message_id: m.message_id }, text: !sent?.ok ? "ما كدرت أدزلك على الخاص، افتح البوت واضغط Start أول" : d.ask ? "ناقصة معلومة، شوف الخاص" : "صار، المسودة وصلتك على الخاص" });
   return true;
 }
+// «شعبة 123» = موعد للشعب الثلاث
+const ALL_SEC = /(?:شعب|شعبه) ?(?:ال)?(?:123|1 ?و ?2 ?و ?3|ثلاث)|(?:^| )(?:ال|لل)123(?= |$)|(?:كل|جميع) (?:ال)?شعب|(?:ال)?شعب (?:ال)?(?:ثلاث|كلها|كلهم)/;
+const forAll = (b: any) => ({ ...b, groups: SECS.flat(), abody: String(b.abody).replace(/👥 المجموعة: [^\n]*/, "👥 المجموعة: الشعب الثلاث") });
+// يرفع الموعد، ينشره بكروب شعبة 2 و3 (كروب 1 يوصله من نشر الإعلانات)، ويبلغ المالك والممثلين الباقين
+async function pubTask(b: any, by: string, actor: number): Promise<string> {
+  const e = await tomPublish(b, by); if (e) return e;
+  const secs = SECS.map((L, i) => L.some((g) => b.groups.includes(g)) ? i + 1 : 0).filter(Boolean);
+  for (const n of secs.filter((n) => n > 1)) { const g = (await db.from("settings").select("value").eq("key", secKey(n)).maybeSingle()).data?.value; if (g) await tgApi("sendMessage", { chat_id: g, text: tomCard(b) }); }
+  const { data: reps } = await db.from("admins").select("tg_id").eq("role", "rep").gt("tg_id", 0).in("section", secs.length > 1 ? secs : [0]);
+  for (const id of new Set([...(await ownerIds()), ...(reps || []).map((r: any) => Number(r.tg_id))])) if (id !== actor) await tgApi("sendMessage", { chat_id: id, text: "انرفع موعد" + (secs.length > 1 ? " للشعب " + secs.join(" و ") : " لشعبة " + secs[0]) + " من كلام " + by + ":\n\n" + tomCard(b) + "\n\nإذا غلط الغيه من التطبيق." });
+  return "";
+}
 async function onTskBtn(cq: any, ok: boolean, id: string) {
   const done = (text: string) => tgApi("answerCallbackQuery", { callback_query_id: cq.id, text, show_alert: true });
   const { data: d } = await db.from("bot_drafts").select("tg_id, body").eq("id", id).gte("created_at", new Date(Date.now() - 86400e3).toISOString()).maybeSingle();
   if (!d) return done("انتهت المسودة أو انرفعت");
   if (Number(d.tg_id) !== Number(cq.from.id) && !(await ownerIds()).includes(Number(cq.from.id))) return done("الموافقة للي كتب الموعد");
   const { data: r } = await db.from("bot_drafts").delete().eq("id", id).select("id").maybeSingle(); if (!r) return done("انرفعت"); // الحذف يحجزها
-  const { b, sec, by }: any = d.body, edit = (text: string) => tgApi("editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: text.slice(0, 4000) });
+  const { b, by }: any = d.body, edit = (text: string) => tgApi("editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: text.slice(0, 4000) });
   if (!ok) { await edit("ما رفعته"); return done("تمام"); }
-  const e = await tomPublish(b, by);
+  const e = await pubTask(b, by, Number(cq.from.id));
   await edit((e ? "ما انضاف: " + e : "✅ انرفع بالتطبيق") + "\n\n" + tomCard(b));
-  if (!e) for (const o of await ownerIds()) if (o !== Number(cq.from.id)) await tgApi("sendMessage", { chat_id: o, text: "رفعت موعد لشعبة " + sec + " من كلام " + by + ":\n\n" + tomCard(b) + "\n\nإذا غلط الغيه من التطبيق." });
   return done(e || "✅");
 }
 async function onAddBtn(cq: any, ok: boolean, id: string) {
@@ -1922,14 +1934,14 @@ const tomKb = (id: string, v: any) => ({ inline_keyboard: [[{ text: "✅ أأك�
 // ===== مشرف التطبيق يحچي عن واجب أو امتحان بالكروب: البوت يلگفه، يسأل عن الناقص بس، ويرفعه =====
 const TASK_WORD = /واجب|كوز|امتحان|تقرير|تسليم|مشروع|سمنر|سيمنار|سمينار|بريزنتيشن/;
 const TASK_WHEN = /باجر|باچر|بكره|غدا|الاحد|الاثنين|الثلاثا|الاربعا|الخميس|السبت|\d+\/\d+|الاسبوع الجاي|الساعه/;
-const TASK_SAY = /عدنا|عدكم|اكو|انطانا|انطاكم|طلب|كال الدكتور|گال الدكتور|الدكتور|الدكتوره|تسليم|لا تنسون|تبليغ/;
+const TASK_SAY = /عدنا|عدكم|عدهم|اكو|انطانا|انطاكم|طلب|كال الدكتور|گال الدكتور|الدكتور|الدكتوره|تسليم|لا تنسون|تبليغ/;
 const TASK_NOT = /[؟?]|لو لا|^(?:شنو|شوكت|وين|هل|منو|ليش|شلون)(?: |$)|ماكو|ما عدنا|انلغ|الغا|تاجل|اتاجل|البارحه|امس|هههه|😂|صعب|خرب|طحت/;
 async function onTask(m: any, t: string, dry = false): Promise<any> {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || !m.from?.id || m.from.is_bot || m.sender_chat || m.forward_origin || m.forward_date) return false;
   const n = nrm(t), to = m.reply_to_message;
   let pend: any = null; // رده على سؤال البوت عن الناقص
   if (to && to.from?.id === BOT_ID && String(to.text || "").startsWith("📝 ناقصني")) pend = (await db.from("bot_drafts").select("id, body").eq("id", "task" + to.message_id).maybeSingle()).data;
-  if (!pend && (t.length > 600 || (CALLED.test(n) && !/عدنا|عدكم/.test(n)) || TASK_NOT.test(n) || !TASK_WORD.test(n) || !(TASK_WHEN.test(n) || TASK_SAY.test(n)))) return false;
+  if (!pend && (t.length > 600 || (CALLED.test(n) && !/عدنا|عدكم|عدهم/.test(n)) || TASK_NOT.test(n) || !TASK_WORD.test(n) || !(TASK_WHEN.test(n) || TASK_SAY.test(n)))) return false;
   const sec = dry ? 1 : await secOf(m.chat.id); if (!sec) return false;
   const who = dry ? { admin: true, grp: "A", name: "مشرف" } : await tomWho(m.from.id, sec); if (!who.admin) return false;
   if (!pend) {
@@ -1952,10 +1964,12 @@ async function onTask(m: any, t: string, dry = false): Promise<any> {
   if (await tomDup(b)) { if (pend) await say("هذا موجود أصلاً بالمواعيد 👍"); return !!pend; }
   if (dry) return { add: tomCard(b) };
   if (pend) await db.from("bot_drafts").delete().eq("id", pend.id);
+  const out = ALL_SEC.test(nrm(all)) ? forAll(b) : b;
+  if (who.owner) { const e = await pubTask(out, who.name || "المالك", Number(m.from.id)); await say(e ? "ما انضاف: " + e : "✅ رفعته بالتطبيق\n\n" + tomCard(out)); return true; }
   const id = "tsk" + b64u(crypto.getRandomValues(new Uint8Array(9)));
-  const { error } = await db.from("bot_drafts").insert({ id, tg_id: m.from.id, body: { b, sec, by: who.name || "مشرف" } });
+  const { error } = await db.from("bot_drafts").insert({ id, tg_id: m.from.id, body: { b: out, sec, by: who.name || "مشرف" } });
   if (error) return false;
-  await tgApi("sendMessage", { chat_id: m.chat.id, text: "ترفعه بالتطبيق؟\n\n" + tomCard(b), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true }, reply_markup: { inline_keyboard: [[{ text: "✅ ارفعه", callback_data: "tsk:y:" + id }, { text: "❌ لا", callback_data: "tsk:n:" + id }]] } });
+  await tgApi("sendMessage", { chat_id: m.chat.id, text: "ترفعه بالتطبيق؟\n\n" + tomCard(out), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true }, reply_markup: { inline_keyboard: [[{ text: "✅ ارفعه", callback_data: "tsk:y:" + id }, { text: "❌ لا", callback_data: "tsk:n:" + id }]] } });
   return true;
 }
 // ===== «ذكرني» (لمدة أقل من يوم) و«المواعيد» مع العد التنازلي. بدون Gemini =====

@@ -2836,6 +2836,10 @@ async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:(?:يا )?(?:بوت|بوصله) )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID, called = toBot || CALLED.test(nrm(t));
   const follow = !cmd && !called && !m.reply_to_message && !m.forward_origin && !!(await db.from("bot_chat").select("id").eq("user_id", m.from.id).gte("created_at", new Date(Date.now() - 45e3).toISOString()).limit(1).maybeSingle()).data; // يكمل كلامه مع البوت
+  if (/(?:^|[ ،])[ولب]?حسين سعد(?=$|[ ،,.:!؟?])/.test(nrm(t)) && await secOf(m.chat.id)) {
+    const boss = (await ownerIds())[0];
+    if (boss && boss !== Number(m.from.id)) await tgApi("sendMessage", { chat_id: m.chat.id, text: "حسين سعد، ذكروا اسمك 👆", entities: [{ type: "text_mention", offset: 0, length: 8, user: { id: boss, is_bot: false, first_name: "حسين" } }], reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  }
   if (!cmd && !called && !follow) return;
   if (!toBot && /@hsm_na/i.test(t) && !/^(?:يا )?(?:ال)?(?:بوصله|بوت)(?= |$)/.test(nrm(t))) return; // الكلام لحسين، ما نجاوب مكانه
   const { data: st } = await db.from("settings").select("key, value").in("key", ["blocked_words", "chat_off", "chat_off:2", "chat_off:3", "chat_rami"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));

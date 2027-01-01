@@ -3060,6 +3060,16 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.names) { const x: any = await pickStudent(false, ""); return json({ names: ["يا بوت رحب بمحمد ماجد", "يا بوصلة رحب بضيفك محمد", "بوت رحب بيه", "بوت جيبلي اسم طالب", "يا بوصلة اختار اسم طالبة من كروب b", "رحب بمحمد"].map((v) => [v, nameCmd(v)]), found: (await keepFind("محمد ماجد")).length, picked: !!x }); }
     if (body.action === "chat_test" && body.judge) { const info = await factsC("", false, false); return json({ judge: await Promise.all((body.judge as string[][]).slice(0, 4).map(async ([q, a]) => [a, await review(info, q, a, keyVal(bossName()) || GEMINI_KEY!)])), boss: bossName(), replyKeys: gemKeys().length }); }
     if (body.action === "chat_test" && body.keys) return json({ keys: await Promise.all(["gmine k", ...EXTRA_KEYS].filter((n) => Deno.env.get(n)).map(async (n) => { const v = n === "gmine k" ? GEMINI_KEY : keyVal(n); if (!v) return [n, "not a gemini key"]; const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent", { method: "POST", signal: AbortSignal.timeout(20000), headers: { "Content-Type": "application/json", "x-goog-api-key": v }, body: JSON.stringify({ contents: [{ parts: [{ text: "ok" }] }], generationConfig: { maxOutputTokens: 5 } }) }).catch(() => null); const j: any = await r?.json().catch(() => null); return [n, r?.status || 0, j?.error?.status || "", n === bossName() ? "reviewer" : "reply"]; })), boss: bossName() });
+    // أمر «انساني» انلغى: يبلغ الي كان كاتبه، وما يرجع يحفظ عنه إلا إذا وصله التبليغ
+    if (body.action === "chat_test" && body.unforget) {
+      const { data } = await db.from("bot_memory").select("user_id").eq("off", true).gt("user_id", 0).limit(10), out: boolean[] = [];
+      for (const r of (data || []) as any[]) {
+        const d: any = await tgApi("sendMessage", { chat_id: r.user_id, text: "هلا، أني بوت البوصلة. كنت طالب ما أحفظ سوالفك. حبيت أبلغك إن أمر «انساني» انلغى، وراح أرجع أحفظ رسائلك بالكروب مثل بقية الطلاب. المعلومات اللي انمسحت قبل ما ترجع." });
+        if (d?.ok) await db.from("bot_memory").update({ off: false }).eq("user_id", r.user_id);
+        out.push(!!d?.ok);
+      }
+      return json({ unforget: out });
+    }
     if (body.action === "chat_test" && body.envnames) return json({ envnames: Object.keys(Deno.env.toObject()).filter((n) => !/^(SUPABASE_|SB_|DENO_)/.test(n)) }); // أسماء الأسرار فقط، بدون قيم
     if (body.action === "chat_test" && body.exam) return json({ exam: await runExam(), report: await botReport() });
     if (body.action === "chat_test" && body.orders) return json({ orders: await Promise.all((body.orders as string[]).slice(0, 8).map(async (x) => { const o: any = await order(x, false); return [x, o?.act || "", !!o && o.act !== "none" && saidVerb(o.act, x), o?.text || o?.question || o?.who || ""]; })) });

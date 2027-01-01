@@ -1146,6 +1146,17 @@ async function onHidden(m: any, t: string) {
   if (called) { await tgApi("sendMessage", { chat_id: m.chat.id, text: "ما أنطي أي معلومة عن هالشخص.", reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } }); return true; }
   return hitHidden(list, t); // ذكره بدون ما يناديني: ما أدخل بالسالفة
 }
+const guardCmd = (t: string) => { const k = /^(?:يا )?(?:بوت|بوصله) (?:(احمي(?:ه|ها)?)(?: (?:هذا|هاي))?|(?:شيل|الغي?) (?:(?:ال)?حمايه|حمايت(?:ه|ها)))$/.exec(nrm(t)); return k ? (k[1] ? "on" : "off") : ""; };
+async function onGuard(m: any, t: string) {
+  const c = guardCmd(t), u = m.reply_to_message?.from;
+  if (!c || !u?.id || u.is_bot || !(await ownerIds()).includes(Number(m.from.id))) return false;
+  const name = String(u.username || "").toLowerCase() || "id" + u.id; // اسم فارغ ممنوع: يطابق كل رسالة
+  const { error } = c === "on" ? await db.from("settings").upsert({ key: "hide:" + name, value: String(u.id) }, { onConflict: "key" })
+    : await db.from("settings").delete().or("key.eq.hide:" + name + ",and(key.like.hide:*,value.eq." + u.id + ")");
+  HIDE.at = 0;
+  await tgApi("sendMessage", { chat_id: m.chat.id, text: error ? "ما انحفظ، عيدها" : c === "on" ? "تمام، ما أنطي عنه أي معلومة" : "شلت الحماية", reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  return true;
+}
 async function memory(uid: number, q: string) {
   const [{ data: mem }, { data: last }, boss] = await Promise.all([db.from("bot_memory").select("user_id, notes").in("user_id", [-4, -3, -2, -1, 0, uid]),
     db.from("group_msgs").select("user_id, text").gte("created_at", new Date(Date.now() - 12 * 3600e3).toISOString()).order("id", { ascending: false }).limit(81), ownerIds()]);
@@ -2583,7 +2594,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || (!m.forward_origin && !!m.reply_to_message && await onGender(m, t)) || await onHidden(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t) || await onCustom(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || (!m.forward_origin && !!m.reply_to_message && await onGuard(m, t)) || (!m.forward_origin && !!m.reply_to_message && await onGender(m, t)) || await onHidden(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t) || await onCustom(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -2717,6 +2728,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.cmds2) return json({ cmds2: await Promise.all(["ايدي", "انذاراتي", "زخرفة حسين", "نسبة الذكاء", "الوقت", "نصيحة", "حكمة", "فلوسي", "الاغنياء", "بوصلة كت", "راتب الدكتور شكد"].map(async (x) => { const k = funAsk(x); return [x, k && k !== "salary" ? await funText(k, 1, 0) : k]; })) });
     if (body.action === "chat_test" && body.bits) return json({ bits: await Promise.all(["ثنائي: Hi", "فك: 01001000 01101001", "فك: 0101", "ثنائي: مرحبا"].map(async (x) => { const k = funAsk(x); return [x, k ? await funText(k, 1, 0) : null]; })) });
     if (body.action === "chat_test" && body.hide) { const l = await hidden(); return json({ hide: { n: l.length, mention: hitHidden(l, "بوت منو @" + (l[0]?.u || "x")), other: hitHidden(l, "بوت شلونك"), reply: isHidden(l, { id: 1, username: (l[0]?.u || "x").toUpperCase() }) } }); }
+    if (body.action === "chat_test" && body.guard) return json({ guard: ["بوت احميه", "بوت احمي هذا", "يا بوت شيل الحماية", "بوت الغي حمايته", "احميه", "بوت احمينا من الامتحان"].map((x) => [x, guardCmd(x)]) });
     if (body.action === "chat_test" && body.gfix) return json({ gfix: ["بوت هاي بنية", "يا بوت هذا ولد", "بوت هذي بنت", "هذا ولد", "بوت هذا ولد زين"].map((x) => [x, genderFix(x)]) });
     if (body.action === "chat_test" && body.data) return json({ data: await dataBackup() });
     if (body.action === "chat_test" && body.girl) return json({ girl: ["زهراء علي", "حسين", "اسامة", "Noor", "Ahmed", "برتقالة", "xx"].map((n) => [n, genderOfName(n)]), strip: deGirl("هلا حبيبي، شلونج خويه؟", "f"), keep: deGirl("هلا حبيبي", "m"), ...(await chatAI("بوصلة شلونك", "", "A", [], false, false, genderNote("f"))) });

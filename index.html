@@ -575,7 +575,7 @@
   .gl.live{border-color:#e5484d88}.gl.live small{color:#e5484d;font-weight:600}
   .gl.warn{border-color:#f2994a88}.gl.warn small{color:#f2994a;font-weight:600}
   .vtog{margin-top:10px}
-  .wkv{margin:12px 12px 0;display:grid;grid-template-columns:40px repeat(5,minmax(0,1fr));gap:5px}
+  .wkv{margin:12px 12px 0;display:grid;grid-template-columns:34px repeat(7,minmax(0,1fr));gap:3px}
   .wkv .hd{font-size:11.5px;text-align:center;color:var(--hint);padding:4px 0 2px;font-weight:600;line-height:1.3}
   .wkv .hd small{display:block;font-size:10px;font-weight:400}
   .wkv .hd.td{color:var(--gold)}.wkv .hd.td small{color:var(--gold)}
@@ -1204,9 +1204,9 @@
   .ttsum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:4px 16px 8px;padding:9px 12px;border-radius:14px;background:var(--bg);border:1px solid var(--line);font-size:13px}
   .ttsum span{display:flex;align-items:center;gap:4px}.ttsum .ti{width:15px;height:15px;color:var(--gold)}.ttsum .can,.ttsum .can .ti{color:#e5484d}
   .ttoth{margin:0 auto 0 0!important;display:flex!important;align-items:center;gap:6px;font-size:12.5px;color:var(--hint)}.ttoth input{width:17px;height:17px;accent-color:var(--gold)}
-  .ttdays{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 16px 4px}
+  .ttdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:6px 10px 4px}
   .ttdays button{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:14px;padding:7px 2px 5px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;min-height:62px}
-  .ttdays b{font-size:12.5px}.ttdays small{font-size:16px;font-weight:700}.ttdays i{font-style:normal;font-size:10px;color:var(--gold);letter-spacing:1px;height:12px;line-height:12px}.ttdays i .ti{width:12px;height:12px}
+  .ttdays b{font-size:10.5px;white-space:nowrap}.ttdays small{font-size:16px;font-weight:700}.ttdays i{font-style:normal;font-size:10px;color:var(--gold);letter-spacing:1px;height:12px;line-height:12px}.ttdays i .ti{width:12px;height:12px}
   .ttdays .td{border-color:var(--gold)}.ttdays .td small{color:var(--gold)}
   .ttdays .on{background:var(--goldg);color:var(--btn-text);border-color:transparent}.ttdays .on small,.ttdays .on i{color:var(--btn-text)}
   .ttdays .hol{opacity:.75}
@@ -1230,7 +1230,7 @@
   .ttempty b{font-size:14.5px;color:var(--text)}.ttempty small{font-size:12.5px}.ttempty .ti{width:28px;height:28px}
   .ttempty.hol{background:color-mix(in srgb,var(--gold) 8%,transparent);border-style:solid}
   .ttgrid-w{overflow-x:auto;margin:4px 0 0;padding:0 16px 6px;-webkit-overflow-scrolling:touch}
-  .ttgrid{display:grid;grid-template-columns:62px repeat(5,minmax(118px,1fr));gap:5px;min-width:660px}
+  .ttgrid{display:grid;grid-template-columns:62px repeat(7,minmax(112px,1fr));gap:5px;min-width:880px}
   .ttgrid .c0,.ttgrid .hd{position:sticky;top:0;z-index:2}
   .ttgrid .hd{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 4px;text-align:center;display:flex;flex-direction:column;cursor:pointer}
   .ttgrid .hd b{font-size:13px}.ttgrid .hd small{color:var(--hint);font-size:11px}
@@ -3547,7 +3547,7 @@ function bind(){
 }
 
 // ===== Schedule & reminders helpers =====
-const DAYS = [[6,"السبت"],[0,"الأحد"],[1,"الاثنين"],[2,"الثلاثاء"],[3,"الأربعاء"],[4,"الخميس"]];
+const DAYS = [[6,"السبت"],[0,"الأحد"],[1,"الاثنين"],[2,"الثلاثاء"],[3,"الأربعاء"],[4,"الخميس"],[5,"الجمعة"]];
 const dayName = d => (DAYS.find(x => x[0] === d) || [0, "الجمعة"])[1];
 function slotHTML(c){
   const s = subjOf(c.subject_id);
@@ -3725,7 +3725,7 @@ function pageHome(){
   const ib = document.getElementById("inst"); if (ib) ib.onclick = installAction;
   const pb = document.getElementById("pushbtn"); if (pb) pb.onclick = enablePush;
   const pg = document.getElementById("pickg"); if (pg) pg.onclick = welcomeSheet;
-  ["seeTue", "seeAll"].forEach(id => { const x = document.getElementById(id); if (x) x.onclick = ev => { ev.preventDefault(); S.tab = "schedule"; const d = new Date().getDay(); S.sday = (d === 5 || d === 6) ? 0 : d; render(); scrollTo(0, 0); }; });
+  ["seeTue", "seeAll"].forEach(id => { const x = document.getElementById(id); if (x) x.onclick = ev => { ev.preventDefault(); S.tab = "schedule"; S.sday = new Date().getDay(); render(); scrollTo(0, 0); }; });
 }
 
 function pageSubject(){
@@ -3768,7 +3768,7 @@ function pageExams(){
 
 function pageSchedule(){
   const today = new Date().getDay();
-  if (S.sday == null) S.sday = (today === 5 || today === 6) ? 0 : today;
+  if (S.sday == null) S.sday = today;
   if (S.showOthers == null) S.showOthers = false;
   app.innerHTML = `<header><h1>${TI("calendar-week")}<span class="gt">الجدول الأسبوعي</span></h1><p>${S.grp ? `كروبك: <b>${S.grp}</b> • سكشن ${secOf(S.grp)}` : "اختر كروبك لتمييز محاضراتك"}</p></header>
     <div class="chipsg">${"ABCDEF".split("").map(g => `<button data-grp="${g}" class="${S.grp === g ? "on" : ""}">${g}</button>`).join("")}</div>
@@ -3785,7 +3785,7 @@ function pageSchedule(){
 }
 
 // ===== Timetable (groups) =====
-const TT_DAYS = [[0,"الأحد"],[1,"الاثنين"],[2,"الثلاثاء"],[3,"الأربعاء"],[4,"الخميس"]];
+const TT_DAYS = [[6,"السبت"],[0,"الأحد"],[1,"الاثنين"],[2,"الثلاثاء"],[3,"الأربعاء"],[4,"الخميس"],[5,"الجمعة"]];
 const secOf = g => ({ A: 1, B: 1, C: 2, D: 2, E: 3, F: 3 })[g];
 const pad2 = n => String(n).padStart(2, "0");
 const isoDate = (off = 0) => { const d = new Date(Date.now() + off * 864e5); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
@@ -5399,7 +5399,6 @@ function v3NextLec(){
   for (let k = 0; k <= 8; k++) {
     const d = new Date(); d.setDate(d.getDate() + k);
     const day = d.getDay(), date = isoDate(k);
-    if (day > 4) continue;
     const hold = holidayOn(date); // العطلة تلغي الحضوري بس، الأونلاين يبقى
     if (!hold && onlineDays().includes(day)) { if (k === 0 && new Date().getHours() >= 15) continue; return { online: true, k, day, date }; }
     const ls = S.tt.filter(l => l.day === day && (l.groups || []).includes(S.grp) && (!hold || isOnlineLec(l))).sort((a, b) => toMin(a.start_time) - toMin(b.start_time) || a.period - b.period);
@@ -5621,10 +5620,10 @@ async function scheduleImage(){
   x.textAlign = "right"; x.fillStyle = gold; x.font = `700 76px ${FONT}`; x.fillText(`جدولي — كروب ${S.grp}`, W - 70, 560);
   x.fillStyle = "#8C919A"; x.font = `400 32px ${FONT}`; x.fillText(`سكشن ${secOf(S.grp)} • ${S.settings.subtitle || "المرحلة الأولى"}`, W - 70, 616);
   const P = PERIODS(), top = 690, left = 60, right = W - 60, tcw = 128, gap = 12;
-  const colW = (right - left - tcw - gap * 5) / 5, hdH = 70, rowH = Math.min(300, (1660 - top - hdH) / P.length - gap);
+  const colW = (right - left - tcw - gap * 7) / 7, hdH = 70, rowH = Math.min(300, (1660 - top - hdH) / P.length - gap);
   TT_DAYS.forEach(([d, n], ci) => {
     const cx = right - tcw - gap - ci * (colW + gap) - colW / 2;
-    x.textAlign = "center"; x.fillStyle = "#C3C8D0"; x.font = `600 32px ${FONT}`; x.fillText(n, cx, top + 44);
+    x.textAlign = "center"; x.fillStyle = "#C3C8D0"; x.font = `600 24px ${FONT}`; x.fillText(n, cx, top + 44, colW);
   });
   P.forEach((p, ri) => {
     const y = top + hdH + ri * (rowH + gap);
@@ -5640,7 +5639,7 @@ async function scheduleImage(){
       x.save(); rr(X, Y, colW, h, 22); x.clip(); x.strokeStyle = "rgba(255,255,255,.05)"; x.lineWidth = 10;
       for (let k = -h; k < colW + h; k += 34) { x.beginPath(); x.moveTo(X + k, Y); x.lineTo(X + k - h, Y + h); x.stroke(); }
       x.restore(); x.textAlign = "center"; x.fillStyle = "#D9B66A"; x.font = `600 30px ${FONT}`;
-      x.fillText("دوام", X + colW / 2, Y + h / 2 - 6); x.fillText("إلكتروني", X + colW / 2, Y + h / 2 + 34);
+      x.fillText("دوام", X + colW / 2, Y + h / 2 - 6, colW - 8); x.fillText("إلكتروني", X + colW / 2, Y + h / 2 + 34, colW - 8);
       return;
     }
     P.forEach((p, ri) => {
@@ -5651,10 +5650,10 @@ async function scheduleImage(){
       ls.forEach((l, li) => {
         const st = subjStyle(l.course), y1 = Y + li * (h1 + 8); used.set(v3Key(l.course), { c: st.c, n: shortName(l.course) });
         rr(X, y1, colW, h1, 22); x.fillStyle = hexA(st.c, .2); x.fill(); x.strokeStyle = hexA(st.c, .65); x.lineWidth = 2.5; x.stroke();
-        x.textAlign = "center"; x.fillStyle = "#ECEEF1"; x.font = `700 ${ls.length > 1 ? 28 : 34}px ${FONT}`;
+        x.textAlign = "center"; x.fillStyle = "#ECEEF1"; x.font = `700 ${ls.length > 1 ? 22 : 26}px ${FONT}`;
         const nm = shortName(l.course).split(" "), cy = y1 + h1 / 2;
-        if (nm.length > 1 && ls.length === 1) { x.fillText(nm[0], X + colW / 2, cy - 30); x.fillText(nm.slice(1).join(" "), X + colW / 2, cy + 10); }
-        else x.fillText(nm.join(" "), X + colW / 2, cy - (ls.length > 1 ? 4 : 12));
+        if (nm.length > 1 && ls.length === 1) { x.fillText(nm[0], X + colW / 2, cy - 30, colW - 8); x.fillText(nm.slice(1).join(" "), X + colW / 2, cy + 10, colW - 8); }
+        else x.fillText(nm.join(" "), X + colW / 2, cy - (ls.length > 1 ? 4 : 12), colW - 8);
         x.fillStyle = "#8C919A"; x.font = `400 ${ls.length > 1 ? 22 : 25}px ${FONT}`;
         x.fillText(l.kind === "practical" ? "عملي" : "نظري", X + colW / 2, cy + (ls.length > 1 ? 26 : nm.length > 1 ? 50 : 30));
         if (ls.length === 1 && l.room) { x.fillStyle = hexA(st.c, .95); x.direction = "ltr"; let rm = String(l.room), fs = 21;
@@ -9082,14 +9081,14 @@ function askNum(title, ph, def){
 // ===== الجدول v2: أسابيع بتنقّل، المحاضرة الجاية، يوم/أسبوع، فلاتر بالمادة والنوع، إجمالي المحاضرات والساعات، تفاصيل المحاضرة وإجراءات الإدارة بداخلها، كشف التداخل، صورة الجدول للأسبوع والاختيارات =====
 S.wk = 0; // الجدول دائماً للأسبوع الحالي (بدون تنقّل بين الأسابيع)
 S.ttF = S.ttF || { subj: "", kind: "" };
-const ttBase = () => { const d = new Date(); d.setHours(12, 0, 0, 0); const wd = d.getDay(); d.setDate(d.getDate() - wd + (wd >= 5 ? 7 : 0)); return d; };
-const ttDateObj = (day, off = S.wk) => { const d = ttBase(); d.setDate(d.getDate() + off * 7 + day); return d; };
+const ttBase = () => { const d = new Date(); d.setHours(12, 0, 0, 0); const wd = d.getDay(); d.setDate(d.getDate() - (wd + 1) % 7); return d; };
+const ttDateObj = (day, off = S.wk) => { const d = ttBase(); d.setDate(d.getDate() + off * 7 + (day + 1) % 7); return d; };
 const ttDate = (day, off = S.wk) => { const d = ttDateObj(day, off); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 const ttGrp = () => (S.peek && S.peek !== S.grp ? S.peek : S.grp);
 const ttPass = l => (!S.ttF.subj || v3Key(l.course) === S.ttF.subj) && (!S.ttF.kind || (l.kind === "practical" ? "practical" : "theory") === S.ttF.kind);
-const ttLabel = (off = S.wk) => { const a = ttDateObj(0, off), b = ttDateObj(4, off), f = d => d.toLocaleDateString("ar-IQ", { day: "numeric", month: "long" });
+const ttLabel = (off = S.wk) => { const a = ttDateObj(6, off), b = ttDateObj(5, off), f = d => d.toLocaleDateString("ar-IQ", { day: "numeric", month: "long" });
   return off === 0 ? "هذا الأسبوع" : off === 1 ? "الأسبوع الجاي" : off === -1 ? "الأسبوع الفات" : `${f(a)} – ${f(b)}`; };
-const ttRange = (off = S.wk) => { const a = ttDateObj(0, off), b = ttDateObj(4, off); return `${a.toLocaleDateString("ar-IQ", { day: "numeric", month: "long" })} – ${b.toLocaleDateString("ar-IQ", { day: "numeric", month: "long" })}`; };
+const ttRange = (off = S.wk) => { const a = ttDateObj(6, off), b = ttDateObj(5, off); return `${a.toLocaleDateString("ar-IQ", { day: "numeric", month: "long" })} – ${b.toLocaleDateString("ar-IQ", { day: "numeric", month: "long" })}`; };
 function ttDayList(day, grp, others){
   const dDate = ttDate(day);
   const all = S.tt.filter(l => l.day === day && !l.replaces && l.status !== "pending" && (!l.once_date || l.once_date === dDate) && ttPass(l)).sort((a, b) => toMin(a.start_time) - toMin(b.start_time));
@@ -9122,7 +9121,7 @@ function ttCard(l, date, mine, compact){
 // ---------- الصفحة ----------
 pageSchedule = function(){
   const today = new Date().getDay(), grp = ttGrp(), wk = S.sview === "week";
-  if (S.sday == null || S.sday > 4) S.sday = today <= 4 ? today : 0;
+  if (S.sday == null) S.sday = today;
   if (S.showOthers == null) S.showOthers = false;
   const subs = [...new Map(S.tt.filter(l => !l.replaces).map(l => [v3Key(l.course), l.course])).entries()].sort((a, b) => arName(a[1]).localeCompare(arName(b[1]), "ar"));
   const T = grp ? ttTotals(grp, S.showOthers) : null, filt = S.ttF.subj || S.ttF.kind;
@@ -9598,7 +9597,7 @@ function hmToday(dl){
   if (!S.grp) return `<div class="hmday"><div class="hmd-h"><span>${TI("calendar-week")} يومك الدراسي</span></div>
     <div class="hmd-empty"><b>اختر كروبك</b><small>حتى تطلع محاضراتك هنا وتوصلك تذكيراتها</small><button class="btn" id="pickg">${TI("users")} اختيار الكروب</button></div></div>`;
   const date = isoDate(0), hol = holidayOn(date), nx = v3NextLec(), wd = new Date().getDay();
-  const todayHas = !hol && wd <= 4 && !onlineDays().includes(wd) && S.tt.some(l => l.day === wd && !l.replaces && (l.groups || []).includes(S.grp));
+  const todayHas = !hol && !onlineDays().includes(wd) && S.tt.some(l => l.day === wd && !l.replaces && (l.groups || []).includes(S.grp));
   let lec = "";
   if (nx && nx.online) lec = `<div class="hmlec onl" style="--sc:var(--gold)"><span class="gi">${TI("device-laptop")}</span><span class="t"><small>${nx.k === 0 ? "اليوم" : nx.k === 1 ? "باجر" : dayName(nx.day)}</small><b>دوام إلكتروني</b><em>الجدول بصورة من تبويب الجدول</em></span><button class="hmgo" data-hmsched="${nx.day}">${TI("chevron-left")}</button></div>`;
   else if (nx) { const l = nx.l, st = subjStyle(l.course), ch = changeOf(l.id, nx.date), room = ch && ch.type === "moved" && ch.new_room ? ch.new_room : l.room;
@@ -9607,7 +9606,7 @@ function hmToday(dl){
       <b dir="auto">${esc(arName(l.course))}</b><em>${fmt12(l.start_time)}–${fmt12(l.end_time)} • ${l.kind === "practical" ? "عملي" : "نظري"}${room ? " • " + esc(room) : ""}${ch && ch.type === "moved" ? " (قاعة جديدة)" : ""}</em></span>
       <span class="hmgo">${TI("chevron-left")}</span>
       ${nx.live ? `<span class="prog"><i data-pa="${nx.a}" data-pb="${nx.b}" style="width:${Math.min(100, (Date.now() - nx.a) / (nx.b - nx.a) * 100).toFixed(1)}%"></i></span>` : ""}</button>`; }
-  const note = hol ? `🎉 اليوم عطلة${hol.title ? " — " + esc(hol.title) : ""}` : wd > 4 ? "ماكو دوام اليوم" : todayHas && nx && nx.k > 0 ? "خلصت محاضرات اليوم ✅" : !todayHas && wd <= 4 && !onlineDays().includes(wd) ? "ماكو محاضرات إلك اليوم ☕" : "";
+  const note = hol ? `🎉 اليوم عطلة${hol.title ? " — " + esc(hol.title) : ""}` : wd > 4 && !todayHas ? "ماكو دوام اليوم" : todayHas && nx && nx.k > 0 ? "خلصت محاضرات اليوم ✅" : !todayHas && wd <= 4 && !onlineDays().includes(wd) ? "ماكو محاضرات إلك اليوم ☕" : "";
   const e = dl.up[0], late = dl.late[0];
   let ev = "";
   const one = (x, tag) => { const [kn, ki, kc] = hmKind(x), s = subjOf(x.subject_id), ts = new Date(x.exam_at).getTime(), soon = ts - Date.now() < 2 * 864e5;
@@ -9724,7 +9723,7 @@ pageHome = function(){
   app.querySelectorAll("[data-sem]").forEach(b => b.onclick = () => { S.semester = +b.dataset.sem; haptic(); render(); });
   app.querySelectorAll("[data-sd2]").forEach(x => x.onclick = () => studySheet(x.dataset.sd2));
   app.querySelectorAll("[data-hmt]").forEach(b => b.onclick = () => { const k = b.dataset.hmt, cur = b.parentElement.classList.contains("open"); HM.open[k] = !cur; hmSaveOpen(); haptic(); render(); });
-  app.querySelectorAll("[data-hmtab]").forEach(b => b.onclick = () => { haptic(); S.tab = b.dataset.hmtab; if (S.tab === "schedule") { const d = new Date().getDay(); S.sday = d <= 4 ? d : 0; } render(); scrollTo(0, 0); });
+  app.querySelectorAll("[data-hmtab]").forEach(b => b.onclick = () => { haptic(); S.tab = b.dataset.hmtab; if (S.tab === "schedule") { S.sday = new Date().getDay(); } render(); scrollTo(0, 0); });
   app.querySelectorAll("[data-hmsched]").forEach(b => b.onclick = () => { haptic(); S.tab = "schedule"; S.sview = "day"; S.sday = +b.dataset.hmsched; render(); scrollTo(0, 0); });
   app.querySelectorAll("[data-hmev]").forEach(b => b.onclick = () => { haptic(); if (typeof evOpen === "function" && (typeof evAll !== "function" || evAll().some(y => String(y.id) === b.dataset.hmev))) evOpen(b.dataset.hmev); else { S.tab = "exams"; render(); scrollTo(0, 0); } });
   app.querySelectorAll("[data-hmann]").forEach(b => b.onclick = () => { haptic(); annOpen(b.dataset.hmann); });
@@ -14929,9 +14928,9 @@ async function eduCall(action, payload){
       const now = new Date(), d = now.getDay(), mins = now.getHours() * 60 + now.getMinutes();
       const mine = l => !S.grp || (l.groups || []).includes(S.grp);
       const left = S.tt.some(l => l.day === d && mine(l) && toMin(l.end_time) > mins && (!l.once_date || l.once_date === isoDate(0)));
-      let target = d <= 4 && left ? d : null;
-      if (target == null) for (let k = 1; k <= 7; k++) { const dd = (d + k) % 7; if (dd > 4) continue; if (S.tt.some(l => l.day === dd && mine(l))) { target = dd; break; } }
-      if (target != null) { S.sday = target; S.wk = d <= 4 && target < d ? 1 : 0; } // الجمعة والسبت: الأسبوع يبدي من الأحد الجاي أصلاً
+      let target = left ? d : null;
+      if (target == null) for (let k = 1; k <= 7; k++) { const dd = (d + k) % 7; if (S.tt.some(l => l.day === dd && mine(l))) { target = dd; break; } }
+      if (target != null) { S.sday = target; S.wk = (target + 1) % 7 < (d + 1) % 7 ? 1 : 0; } // الأسبوع يبدي من السبت
       setTimeout(() => { const c = document.querySelector("#app .ttc.live, #app .ttc.now, #app .ttc.next"); if (c) c.scrollIntoView({ block: "center", behavior: "smooth" }); }, 350);
     } catch(e){} }
     return _swT.apply(this, arguments);

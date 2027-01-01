@@ -1407,7 +1407,17 @@ const genderOfName = (full: string) => {
   if (BOYS.has(w) || BOYS.has(h) || w.startsWith("عبد")) return "m";
   return w.endsWith("ة") ? "f" : "";
 };
+const genderFix = (t: string) => { const k = /^(?:يا )?(?:بوت|بوصله) (?:(هاي|هذي|هذه) (?:بنيه|بنت)|هذا ولد)$/.exec(nrm(t)); return k ? (k[1] ? "f" : "m") : ""; };
+async function onGender(m: any, t: string) {
+  const g = genderFix(t), u = m.reply_to_message?.from;
+  if (!g || !u?.id || u.is_bot || !(await ownerIds()).includes(Number(m.from.id))) return false;
+  const { error } = await db.from("settings").upsert({ key: "gender:" + u.id, value: g }, { onConflict: "key" });
+  await tgApi("sendMessage", { chat_id: m.chat.id, text: error ? "ما انحفظ، عيدها" : g === "f" ? "تمام، حفظتها بنية" : "تمام، حفظته ولد", reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+  return true;
+}
 async function genderOf(from: any) {
+  const set = (await db.from("settings").select("value").eq("key", "gender:" + from.id).maybeSingle()).data?.value;
+  if (set === "f" || set === "m") return set;
   const full = (await db.from("students").select("full_name").eq("tg_id", from.id).maybeSingle()).data?.full_name;
   return genderOfName(full || from.first_name);
 }
@@ -2554,6 +2564,7 @@ async function onMsg(m: any) {
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
   if (!isStart && !m.forward_origin && !m.forward_date && await onKeep(m, t)) return;
+  if (!m.forward_origin && !m.forward_date && m.reply_to_message && await onGender(m, t)) return;
   if (!isStart && !m.forward_origin && !m.forward_date && (await ownerIds()).includes(Number(m.from.id)) && await onTeach(m, bareOf(t))) return;
   if (parseAdd(t) && !m.forward_origin && !m.forward_date) { const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle(); if (a?.role === "owner") { (globalThis as any).EdgeRuntime.waitUntil(onAdd(m, t).then((x) => x || tgApi("sendMessage", { chat_id: m.from.id, text: "اكتب ما تريد إضافته، مثل:\nضيف كوز برمجة عملي لكروب A يوم الثلاثاء الساعة 8:30 بـ Lab 1" })).catch((e) => console.error("edu add", String(e)))); return; } }
   // رمز الدخول: /start أو /code أو كلمة «رمز/كود» — إلا رابط ربط الحساب (L...)
@@ -2682,6 +2693,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.fun) { const uid = (await todayCounts())[0]?.[0] || 1; return json({ fun: await Promise.all(["كت", "صراحة", "مثل", "حظي", "تفاعلي", "المتفاعلين", "كت الشجرة"].map(async (x) => { const k = funAsk(x); return [x, k ? await funText(k, uid, 0) : null]; })), ...(await chatAI("شتگول بحچيه؟", OTHER + "باچر ماكو دوام والكل يغيب", "A", [])) }); }
     if (body.action === "chat_test" && body.cmds2) return json({ cmds2: await Promise.all(["ايدي", "انذاراتي", "زخرفة حسين", "نسبة الذكاء", "الوقت", "نصيحة", "حكمة", "فلوسي", "الاغنياء", "بوصلة كت", "راتب الدكتور شكد"].map(async (x) => { const k = funAsk(x); return [x, k && k !== "salary" ? await funText(k, 1, 0) : k]; })) });
     if (body.action === "chat_test" && body.bits) return json({ bits: await Promise.all(["ثنائي: Hi", "فك: 01001000 01101001", "فك: 0101", "ثنائي: مرحبا"].map(async (x) => { const k = funAsk(x); return [x, k ? await funText(k, 1, 0) : null]; })) });
+    if (body.action === "chat_test" && body.gfix) return json({ gfix: ["بوت هاي بنية", "يا بوت هذا ولد", "بوت هذي بنت", "هذا ولد", "بوت هذا ولد زين"].map((x) => [x, genderFix(x)]) });
     if (body.action === "chat_test" && body.data) return json({ data: await dataBackup() });
     if (body.action === "chat_test" && body.girl) return json({ girl: ["زهراء علي", "حسين", "اسامة", "Noor", "Ahmed", "برتقالة", "xx"].map((n) => [n, genderOfName(n)]), strip: deGirl("هلا حبيبي، شلونج خويه؟", "f"), keep: deGirl("هلا حبيبي", "m"), ...(await chatAI("بوصلة شلونك", "", "A", [], false, false, genderNote("f"))) });
     if (body.action === "chat_test" && body.allhelp) return json({ allhelp: await funText(funAsk("أوامر") || "x", 1, 0), k: funAsk("يا بوت الاوامر") });

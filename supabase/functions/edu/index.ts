@@ -2921,6 +2921,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.ohelp) return json({ ohelp: OWNER_HELP });
     if (body.action === "chat_test" && body.names) { const x: any = await pickStudent(false, ""); return json({ names: ["يا بوت رحب بمحمد ماجد", "يا بوصلة رحب بضيفك محمد", "بوت رحب بيه", "بوت جيبلي اسم طالب", "يا بوصلة اختار اسم طالبة من كروب b", "رحب بمحمد"].map((v) => [v, nameCmd(v)]), found: (await keepFind("محمد ماجد")).length, picked: !!x }); }
     if (body.action === "chat_test" && body.judge) { const info = await factsC("", false, false); return json({ judge: await Promise.all((body.judge as string[][]).slice(0, 4).map(async ([q, a]) => [a, await review(info, q, a, Deno.env.get("GEMINI_KEY_3") || GEMINI_KEY!)])), third: !!Deno.env.get("GEMINI_KEY_3"), second: !!Deno.env.get("GEMINI_KEY_2") }); }
+    if (body.action === "chat_test" && body.envnames) return json({ envnames: Object.keys(Deno.env.toObject()).filter((n) => !/^(SUPABASE_|SB_|DENO_)/.test(n)) }); // أسماء الأسرار فقط، بدون قيم
     if (body.action === "chat_test" && body.exam) return json({ exam: await runExam(), report: await botReport() });
     if (body.action === "chat_test" && body.orders) return json({ orders: await Promise.all((body.orders as string[]).slice(0, 8).map(async (x) => { const o: any = await order(x, false); return [x, o?.act || "", !!o && o.act !== "none" && saidVerb(o.act, x), o?.text || o?.question || o?.who || ""]; })) });
     if (body.action === "chat_test" && body.replay) {

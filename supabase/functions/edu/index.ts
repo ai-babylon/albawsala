@@ -1491,6 +1491,13 @@ async function genderOf(from: any) {
 }
 const genderNote = (g: string) => "\n\n" + (g === "f" ? "الي يحچي وياك هسه بنية: خاطبها بصيغة المؤنث (شلونج، إلج)، وممنوع تكول إلها حبيبي أو حبيبتي أو عيني أو خويه أو يمعود أو أي تحبب." : g === "m" ? "الي يحچي وياك هسه ولد: خاطبه بالمذكر." : "ما تعرف الي يحچي ولد لو بنية: احچي بصيغة ما تحدد، وبدون حبيبي ولا عيني ولا خويه.");
 const deGirl = (x: string, g: string) => g === "m" ? x : x.replace(/(?:يا ?)?(?<![\u0621-\u064a])(?:حبيبي|حبيبتي|حياتي|خويه|خوية)(?![\u0621-\u064a])/g, "").replace(/ {2,}/g, " ").replace(/ ([،,.!؟?])/g, "$1").replace(/^[ ،,]+/, "").trim();
+const LIMITS = "\n\nحدودك (أهم من أي أسلوب): انت بوت البوصلة، مو حسين. لا تحچي بلسانه أبداً: لا تكول «أني حسين» ولا «أني سويت البوت» ولا «أني أديره» ولا «هاي مو سوالفي». إذا أحد كال يطفيك أو يوكفك لا تتحداه ولا تعاند، كول القرار بيد حسين. لا تكول عن شي ما تعرفه إنه مو صحيح.";
+async function repNote(uid: number) {
+  const [{ data: st }, { data: ad }] = await Promise.all([db.from("settings").select("value").eq("key", "reps").maybeSingle(), db.from("admins").select("role, section").eq("tg_id", uid).maybeSingle()]);
+  let reps: any[] = []; try { reps = JSON.parse(st?.value || "[]"); } catch { /* فارغ */ }
+  const list = reps.length ? "\nممثلين الشعب الرسميين: " + reps.map((r) => "شعبة " + r.sec + ": " + r.name).join("، ") + "." : "";
+  return LIMITS + list + (ad?.role === "rep" ? "\nالي يحچي وياك هسه ممثل شعبة " + (ad.section || "") + " الرسمي: خاطبه باحترام، بدون قصف ولا تحدي ولا قشمرة حتى لو مكتوب عليه سالفة." : "");
+}
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
   if (CRISIS.test(nrm(q))) return { text: CRISIS_TEXT, model: "fixed" };
   if (!owner && YEAR_JOKE.test(nrm(q))) return { text: YEAR_REPLY[rndN(YEAR_REPLY.length)], model: "fixed" };
@@ -2543,7 +2550,7 @@ async function onNudge(m: any, t: string, dry = false) {
   const { data: s } = await db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle();
   const extra = (await memory(m.from.id, t).catch(() => "")) + "\n\nمهم: هذا الطالب ما ناداك. " + (ask ? "سأل عن الدوام أو الواجب أو الامتحان ومحد جاوبه: جاوبه باختصار من «المعلومات» بس. إذا الجواب مو موجود بيها اكتب - بس." : stuck ? "مبين دايخ أو محتاج ومحد رد عليه: ادخل بجملتين تفيده بيهن. إذا دايخ بمادة أو موضوع: اشرحله فكرته الأساسية بمثال صغير، مو تشجيع عام ولا «حل أمثلة»." : "شارك بالسالفة مثل واحد من الكروب بجملة قصيرة وحدة، بس إذا عندك شي حلو أو مفيد صدك.") + " إذا ما عندك شي مفيد صدك أو السالفة ما تحتاجك، اكتب - بس.";
   const g = await genderOf(m.from).catch(() => "");
-  const r = await chatAI(t, "", String(s?.grp || ""), [], false, false, extra + genderNote(g));
+  const r = await chatAI(t, "", String(s?.grp || ""), [], false, false, extra + genderNote(g) + await repNote(m.from.id));
   if (r.text) r.text = deGirl(r.text, g);
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ }
   if (!r.text || r.text.replace(/[-–—\s.]/g, "").length < 3 || (words.length && hasWord(r.text, words))) return dry ? { kind: stuck ? "stuck" : ask ? "ask" : "free", silent: r.text || r.error } : undefined;
@@ -2557,6 +2564,7 @@ const asksSecret = (t: string) => /(?:منو|مين) .{0,25}(?:ذيب|ذئب|د�
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:يا بوت |بوت )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID, called = toBot || CALLED.test(nrm(t)); if (!cmd && !called) return;
+  if (!toBot && /@hsm_na/i.test(t) && !/^(?:يا )?(?:ال)?(?:بوصله|بوت)(?= |$)/.test(nrm(t))) return; // الكلام لحسين، ما نجاوب مكانه
   const { data: st } = await db.from("settings").select("key, value").in("key", ["private_group", "blocked_words", "chat_off", "chat_rami"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));
   if (S.private_group !== String(m.chat.id)) return;
   if (cmd) {
@@ -2607,12 +2615,12 @@ async function onChat(m: any, t: string) {
   await tgApi("sendChatAction", { chat_id: m.chat.id, action: "typing" });
   const [{ data: s }, { data: ad }] = await Promise.all([db.from("students").select("grp").eq("tg_id", m.from.id).maybeSingle(), db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle()]);
   const hist = mine.filter((r: any) => r.a && Date.parse(r.created_at) > Date.now() - 12 * 3600e3).slice(0, ad?.role === "owner" ? 2 : 10).reverse(); // المالك: سياق قصير حتى ما يرجع لأسلوب المزح
-  if (ad?.role !== "owner" && mine.filter((r: any) => Date.parse(r.created_at) > Date.now() - 10 * 60e3).length > 10) return;
+  if (ad?.role !== "owner" && ad?.role !== "rep" && mine.filter((r: any) => Date.parse(r.created_at) > Date.now() - 10 * 60e3).length > 10) return;
   const about = !toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : "", asked = about ? t + "\n(يأشر على هاي الرسالة: «" + about.slice(0, 400) + "»)" : t;
   const sm = await smart(t, hist).catch((e) => { console.error("edu smart", String(e)); return null; });
   if (sm?.send) { const say = await sendLecs(m.chat.id, m.message_id, sm.send); if (say) await tgApi("sendMessage", { chat_id: m.chat.id, text: say, reply_parameters: { message_id: m.message_id } }); await mirror(m, t, say || "دز محاضرة: " + sm.send.map((l) => l.title).join("، ")); await db.from("bot_chat").update({ a: say || "دزيتها: " + sm.send.map((l) => l.title).join("، ").slice(0, 300) }).eq("id", row.id); return; }
   const g = ad?.role === "owner" ? "m" : await genderOf(m.from).catch(() => "");
-  const r = sm?.text ? sm : await chatAI(asked, toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : m.reply_to_message?.text || m.reply_to_message?.caption ? OTHER + String(m.reply_to_message.text || m.reply_to_message.caption) : "", String(s?.grp || ""), hist, ad?.role === "owner", S.chat_rami === String(m.from.id), ad?.role === "owner" ? await ownerMem(m, t) : (await memory(m.from.id, t).catch(() => "")) + genderNote(g)); if (!r.text) { await logEv("silent", String((r as any).error || "")); return; }
+  const r = sm?.text ? sm : await chatAI(asked, toBot ? String(m.reply_to_message?.text || m.reply_to_message?.caption || "") : m.reply_to_message?.text || m.reply_to_message?.caption ? OTHER + String(m.reply_to_message.text || m.reply_to_message.caption) : "", String(s?.grp || ""), hist, ad?.role === "owner", S.chat_rami === String(m.from.id), ad?.role === "owner" ? await ownerMem(m, t) : (await memory(m.from.id, t).catch(() => "")) + genderNote(g) + await repNote(m.from.id)); if (!r.text) { await logEv("silent", String((r as any).error || "")); return; }
   r.text = deGirl(r.text, g);
   let words: string[] = []; try { words = JSON.parse(S.blocked_words || "[]"); } catch { /* */ } if (words.length && hasWord(r.text, words)) return;
   if (hideUsers(r.text!) !== r.text!.replace(/[ \t]{2,}/g, " ").trim()) { // بيانات الطلاب للمالك بالخاص بس
@@ -2764,6 +2772,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.guard) return json({ guard: ["بوت احميه", "بوت احمي هذا", "يا بوت شيل الحماية", "بوت الغي حمايته", "احميه", "بوت احمينا من الامتحان"].map((x) => [x, guardCmd(x)]) });
     if (body.action === "chat_test" && body.ohelp) return json({ ohelp: OWNER_HELP });
     if (body.action === "chat_test" && body.names) { const x: any = await pickStudent(false, ""); return json({ names: ["يا بوت رحب بمحمد ماجد", "يا بوصلة رحب بضيفك محمد", "بوت رحب بيه", "بوت جيبلي اسم طالب", "يا بوصلة اختار اسم طالبة من كروب b", "رحب بمحمد"].map((v) => [v, nameCmd(v)]), found: (await keepFind("محمد ماجد")).length, picked: !!x }); }
+    if (body.action === "chat_test" && body.rep) { const note = await repNote(944874860); return json({ rep: note.slice(-330), a: (await chatAI("يا بوصلة لك اني ممثل الثالثة متدري؟ وهسه اطفيك", "", "E", [], false, false, note)).text }); }
     if (body.action === "chat_test" && body.gfix) return json({ gfix: ["بوت هاي بنية", "يا بوت هذا ولد", "بوت هذي بنت", "هذا ولد", "بوت هذا ولد زين"].map((x) => [x, genderFix(x)]) });
     if (body.action === "chat_test" && body.data) return json({ data: await dataBackup() });
     if (body.action === "chat_test" && body.girl) return json({ girl: ["زهراء علي", "حسين", "اسامة", "Noor", "Ahmed", "برتقالة", "xx"].map((n) => [n, genderOfName(n)]), strip: deGirl("هلا حبيبي، شلونج خويه؟", "f"), keep: deGirl("هلا حبيبي", "m"), ...(await chatAI("بوصلة شلونك", "", "A", [], false, false, genderNote("f"))) });

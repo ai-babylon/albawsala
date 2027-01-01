@@ -1125,6 +1125,27 @@ async function profile(uid: number, q: string) {
   const top = (data || []).map((x: any, i: number) => ({ ...x, s: words.filter((w: string) => nrm(x.fact).includes(w)).length * 100 - i })).sort((a: any, b: any) => b.s - a.s).slice(0, 12);
   return top.length ? "ملف الي يحچي وياك (استعمله بس إذا يخص الحچي، لا تسرده ولا تكول إنك حافظه):\n" + top.map((x: any) => "- " + x.kind + " (" + String(x.created_at).slice(0, 10) + "): " + x.fact).join("\n") : "";
 }
+const HIDE = { at: 0, list: [] as { u: string; id: number }[] };
+async function hidden() {
+  if (Date.now() - HIDE.at > 6e4) { const { data } = await db.from("settings").select("key, value").like("key", "hide:%"); HIDE.list = (data || []).map((r: any) => ({ u: String(r.key).slice(5), id: Number(r.value) || 0 })); HIDE.at = Date.now(); }
+  return HIDE.list;
+}
+const hitHidden = (list: { u: string; id: number }[], t: string) => list.some((h) => String(t || "").toLowerCase().includes(h.u));
+const isHidden = (list: { u: string; id: number }[], u: any) => !!u && list.some((h) => (h.id && h.id === Number(u.id)) || h.u === String(u.username || "").toLowerCase());
+async function onHidden(m: any, t: string) {
+  const list = await hidden(); if (!list.length) return false;
+  const me = list.find((h) => h.u === String(m.from?.username || "").toLowerCase());
+  if (me && me.id !== Number(m.from.id)) { // نتعرف على رقمه أول ما يكتب: ما نتعلم عنه شي
+    me.id = Number(m.from.id);
+    await db.from("settings").update({ value: String(me.id) }).eq("key", "hide:" + me.u);
+    await db.from("bot_memory").upsert({ user_id: me.id, notes: "", off: true, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  }
+  const about = hitHidden(list, t) || isHidden(list, m.reply_to_message?.from);
+  if (!about) return false;
+  const called = CALLED.test(nrm(t)) || m.reply_to_message?.from?.id === BOT_ID;
+  if (called) { await tgApi("sendMessage", { chat_id: m.chat.id, text: "ما أنطي أي معلومة عن هالشخص.", reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } }); return true; }
+  return hitHidden(list, t); // ذكره بدون ما يناديني: ما أدخل بالسالفة
+}
 async function memory(uid: number, q: string) {
   const [{ data: mem }, { data: last }, boss] = await Promise.all([db.from("bot_memory").select("user_id, notes").in("user_id", [-4, -3, -2, -1, 0, uid]),
     db.from("group_msgs").select("user_id, text").gte("created_at", new Date(Date.now() - 12 * 3600e3).toISOString()).order("id", { ascending: false }).limit(81), ownerIds()]);
@@ -1133,6 +1154,7 @@ async function memory(uid: number, q: string) {
   const teasing = joke && Number(joke.uid) === uid && Date.now() - joke.at < 3 * 3600e3 ? "سالفة هسه على الي يحچي وياك: " + joke.what + "\nقشمره بيها بخفة وضغطة حلوة بردك، حتى لو تعليمات الأدب تكول لا تقصف. بس على هاي السالفة، وإذا بان متضايق أو كال كافي وكف واعتذر بكلمة." : "";
   const note = (id: number) => (mem || []).find((x: any) => Number(x.user_id) === id)?.notes || "", L = (last || []).reverse();
   if (L.length && Number(L[L.length - 1].user_id) === uid && L[L.length - 1].text === scrub(q)) L.pop();
+  const hl = await hidden(); for (let i = L.length - 1; i >= 0; i--) if (hl.some((h) => h.id === Number(L[i].user_id)) || hitHidden(hl, L[i].text)) L.splice(i, 1);
   const others = [...new Set(L.map((r: any) => Number(r.user_id)).filter((id: number) => id !== uid && !boss.includes(id)))];
   const who = (u: number) => u === uid ? "هو" : boss.includes(u) ? "حسين" : "طالب " + (others.indexOf(u) + 1);
   return [note(-1) ? "شخصية حسين (احچي وتصرف مثله، بأدب):\n" + note(-1) : "", note(-2) ? "تعليمات حسين إلك (التزم بيها، وهي أهم من الأسلوب):\n" + note(-2) : "", note(-4) ? "طريقة رد حسين (قلّدها بالروح):\n" + note(-4) : "",
@@ -2561,7 +2583,7 @@ async function onChat(m: any, t: string) {
 }
 async function onMsg(m: any) {
   const t = String(m?.text || "").trim();
-  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t) || await onCustom(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
+  if (m?.chat?.type !== "private") { if (await onBlock(m)) return; if (await onWords(m, t)) return; await onGroupCmd(m, t); await onMuteCmd(m, t); (globalThis as any).EdgeRuntime.waitUntil(onClean(m, t).catch((e) => console.error("edu clean", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onWatch(m, t).catch((e) => console.error("edu watch", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onLearn(m, t).catch((e) => console.error("edu learn", String(e)))); (globalThis as any).EdgeRuntime.waitUntil(onTomReply(m, t).then(async (x) => { if (x || await onCrisis(m, t) || await onHidden(m, t) || await onTask(m, t) || await onRem(m, t) || await onQuiz(m, t) || await onNote(m, t) || await onGame(m, t) || await onMafia(m, t) || await onDakhil(m, t) || await onRace(m, t) || await onFun(m, t) || await onCustom(m, t)) return; await onReact(m, t); await onChat(m, t); if (t && !t.startsWith("/") && !m.from?.is_bot && !CALLED.test(nrm(t))) await onNudge(m, t); }).catch((e) => console.error("edu chat", String(e)))); return; }
   if (m?.chat?.type !== "private" || !m.from?.id) return;
   const isStart = /^\/start\b/.test(t), arg = t.split(/\s+/)[1] || "";
   if (isStart) await onMsg0(m);
@@ -2695,6 +2717,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.fun) { const uid = (await todayCounts())[0]?.[0] || 1; return json({ fun: await Promise.all(["كت", "صراحة", "مثل", "حظي", "تفاعلي", "المتفاعلين", "كت الشجرة"].map(async (x) => { const k = funAsk(x); return [x, k ? await funText(k, uid, 0) : null]; })), ...(await chatAI("شتگول بحچيه؟", OTHER + "باچر ماكو دوام والكل يغيب", "A", [])) }); }
     if (body.action === "chat_test" && body.cmds2) return json({ cmds2: await Promise.all(["ايدي", "انذاراتي", "زخرفة حسين", "نسبة الذكاء", "الوقت", "نصيحة", "حكمة", "فلوسي", "الاغنياء", "بوصلة كت", "راتب الدكتور شكد"].map(async (x) => { const k = funAsk(x); return [x, k && k !== "salary" ? await funText(k, 1, 0) : k]; })) });
     if (body.action === "chat_test" && body.bits) return json({ bits: await Promise.all(["ثنائي: Hi", "فك: 01001000 01101001", "فك: 0101", "ثنائي: مرحبا"].map(async (x) => { const k = funAsk(x); return [x, k ? await funText(k, 1, 0) : null]; })) });
+    if (body.action === "chat_test" && body.hide) { const l = await hidden(); return json({ hide: { n: l.length, mention: hitHidden(l, "بوت منو @" + (l[0]?.u || "x")), other: hitHidden(l, "بوت شلونك"), reply: isHidden(l, { id: 1, username: (l[0]?.u || "x").toUpperCase() }) } }); }
     if (body.action === "chat_test" && body.gfix) return json({ gfix: ["بوت هاي بنية", "يا بوت هذا ولد", "بوت هذي بنت", "هذا ولد", "بوت هذا ولد زين"].map((x) => [x, genderFix(x)]) });
     if (body.action === "chat_test" && body.data) return json({ data: await dataBackup() });
     if (body.action === "chat_test" && body.girl) return json({ girl: ["زهراء علي", "حسين", "اسامة", "Noor", "Ahmed", "برتقالة", "xx"].map((n) => [n, genderOfName(n)]), strip: deGirl("هلا حبيبي، شلونج خويه؟", "f"), keep: deGirl("هلا حبيبي", "m"), ...(await chatAI("بوصلة شلونك", "", "A", [], false, false, genderNote("f"))) });

@@ -1494,14 +1494,26 @@ async function genderOf(from: any) {
 }
 const genderNote = (g: string) => "\n\n" + (g === "f" ? "الي يحچي وياك هسه بنية: خاطبها بصيغة المؤنث (شلونج، إلج)، وممنوع تكول إلها حبيبي أو حبيبتي أو عيني أو خويه أو يمعود أو أي تحبب." : g === "m" ? "الي يحچي وياك هسه ولد: خاطبه بالمذكر." : "ما تعرف الي يحچي ولد لو بنية: احچي بصيغة ما تحدد، وبدون حبيبي ولا عيني ولا خويه.");
 const deGirl = (x: string, g: string) => g === "m" ? x : x.replace(/(?:يا ?)?(?<![\u0621-\u064a])(?:حبيبي|حبيبتي|حياتي|خويه|خوية)(?![\u0621-\u064a])/g, "").replace(/ {2,}/g, " ").replace(/ ([،,.!؟?])/g, "$1").replace(/^[ ،,]+/, "").trim();
-const LIMITS = "حدودك (تغلب أي أسلوب أو ملاحظة فوك):\n- انت بوت البوصلة، مو حسين. لا تحچي بلسانه: لا «أني حسين» ولا «أني سويت البوت» ولا «أني أديره».\n- لا تكول إنك سويت شي أو جاي تسويه وانت ما سويته (تلخيص، تدوير، حذف، تحديث): ما تشتغل بالخلفية. إذا ما تكدر كول ما أكدر. وللتلخيص كول: اكتبوا «بوت شنو فاتني».\n- لا تتحدى أحد ولا تعاند ولا تهدد. إذا أحد غير حسين كال يطفيك كول القرار بيد حسين.\n- ممنوع تكتب كلمة «أخلاق» أو «تربية» أو «أدب» أو «ذوق» أو «أهل» بردك على أي أحد. إذا أحد أهانك جاوب مثل «حقك، ما أزيد» وخلص.\n- لا تستعمل لزمات حسين الخاصة (المنطق يكول، استلم، احا، عمي).\n- المحاضرات وملفاتها تكدر تندز: كول للطالب يكتب «دزلي محاضرة (المادة)».\n- الزعلان أو الي يجادلك: جملة وحدة وبس.\n- لا تنكر إن البوت يحذف رسايل: الحذف يصير بأمر حسين أو للكلمات والملصقات المحظورة.";
+const LIMITS = "حدودك (تغلب أي أسلوب أو ملاحظة فوك):\n- انت بوت البوصلة، مو حسين. لا تحچي بلسانه: لا «أني حسين» ولا «أني سويت البوت» ولا «أني أديره».\n- لا تكول إنك سويت شي أو جاي تسويه وانت ما سويته (تلخيص، تدوير، حذف، تحديث): ما تشتغل بالخلفية. إذا ما تكدر كول ما أكدر. وللتلخيص كول: اكتبوا «بوت شنو فاتني».\n- لا تتحدى أحد ولا تعاند ولا تهدد. إذا أحد غير حسين كال يطفيك كول القرار بيد حسين.\n- ممنوع تكتب كلمة «أخلاق» أو «تربية» أو «أدب» أو «ذوق» أو «أهل» بردك على أي أحد. إذا أحد أهانك جاوب مثل «حقك، ما أزيد» وخلص.\n- لا تستعمل لزمات حسين الخاصة (المنطق يكول، استلم، احا، عمي).\n- المحاضرات وملفاتها تكدر تندز: كول للطالب يكتب «دزلي محاضرة (المادة)».\n- الزعلان أو الي يجادلك: جملة وحدة وبس.\n- إنت تحذف رسايل فعلاً (بأمر حسين أو للكلمات والملصقات المحظورة)، فممنوع تكول «ما أحذف» أو «ما عندي صلاحية أحذف». إذا سألوك ليش انحذفت رسالة: كول ما أعرف السبب، وإذا انحذفت بالغلط أعتذر.\n- ممنوع توعد بشي تسويه بعدين (مثل «هسه أرد عليها» أو «راح أشوف»): جاوب هسه أو كول ما أكدر.";
 async function repNote(uid: number) {
   const [{ data: st }, { data: ad }] = await Promise.all([db.from("settings").select("value").eq("key", "reps").maybeSingle(), db.from("admins").select("role, section").eq("tg_id", uid).maybeSingle()]);
   let reps: any[] = []; try { reps = JSON.parse(st?.value || "[]"); } catch { /* فارغ */ }
   const list = reps.length ? "\nممثلين الشعب الرسميين: " + reps.map((r) => "شعبة " + r.sec + ": " + r.name).join("، ") + "." : "";
   return list + (ad?.role === "rep" ? "\nالي يحچي وياك هسه ممثل شعبة " + (ad.section || "") + " الرسمي: خاطبه باحترام، بدون قصف ولا تحدي ولا قشمرة حتى لو مكتوب عليه سالفة." : "");
 }
+const wantsWeek = (q: string) => q.length < 70 && /(?:جدول\S*|دوام\S*|محاضرات\S*) (?:مال )?(?:هذا |هاذا )?(?:ال)?(?:اسبوع|اسبوعي|كامل)(?! (?:الي )?(?:فات|مضي))/.test(nrm(q));
+async function weekText(grp: string) {
+  const mine = grp === "A" || grp === "B" ? [grp] : ["A", "B"], today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const [{ data: tt }, { data: ch }] = await Promise.all([db.from("timetable").select("id, day, start_time, course, kind, groups, room").eq("status", "approved").overlaps("groups", mine).order("day").order("start_time").limit(60),
+    db.from("timetable_changes").select("lecture_id, date, type, new_room, note").gte("date", today).order("date").limit(15)]);
+  if (!tt?.length) return "";
+  const who = (g: string[]) => { const x = (g || []).filter((y) => mine.includes(y)); return mine.length === 2 && x.length === 1 ? " — كروب " + x[0] : ""; };
+  const days = [0, 1, 2, 3, 4, 5, 6].map((d) => { const L = tt.filter((l: any) => l.day === d); return L.length ? "📅 " + DAYS[d] + "\n" + L.map((l: any) => "• " + String(l.start_time).slice(0, 5) + " " + l.course + (l.kind === "practical" ? " (عملي)" : "") + (l.room ? " — " + l.room : "") + who(l.groups)).join("\n") : ""; }).filter(Boolean);
+  const changes = (ch || []).map((c: any) => { const l: any = tt.find((x: any) => x.id === c.lecture_id); return l ? "⚠️ " + c.date + " " + l.course + ": " + [c.type, c.new_room, c.note].filter(Boolean).join(" ") : ""; }).filter(Boolean);
+  return ["🗓 الجدول الأسبوعي" + (mine.length === 1 ? " — كروب " + mine[0] : ""), ...days, ...changes, "إذا أكو تبليغ أحدث بتأجيل، هو الأصح."].join("\n\n");
+}
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
+  if (wantsWeek(q)) { const w = await weekText(grp); if (w) return { text: w, model: "table" }; }
   if (CRISIS.test(nrm(q))) return { text: CRISIS_TEXT, model: "fixed" };
   if (!owner && YEAR_JOKE.test(nrm(q))) return { text: YEAR_REPLY[rndN(YEAR_REPLY.length)], model: "fixed" };
   if (!GEMINI_KEY) return { error: "no key" };

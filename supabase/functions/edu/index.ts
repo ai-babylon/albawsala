@@ -1599,7 +1599,7 @@ reply: يعلمك رد تلقائي («إذا واحد گال كذا رد علي
 none: سؤال أو سالفة أو طلب شرح أو ملف أو شعر أو أي كتابة يريدها كرد إله، أو أي شي مو من هذني.
 افهم اللهجة العراقية والأخطاء الإملائية وكلام الصوت.`;
 async function order(t: string, replying: boolean) {
-  const r = await gem(ORDER_SYS, [{ role: "user", parts: [{ text: (replying ? "(وهو راد على رسالة) " : "") + t.slice(0, 1500) }] }], { temp: 0.2, max: 1200, json: true });
+  const r = await gem(ORDER_SYS, [{ role: "user", parts: [{ text: (replying ? "(وهو راد على رسالة) " : "") + t.slice(0, 1500) }] }], { temp: 0.1, max: 1200, json: true, models: STRONG });
   return flash(r.text || "");
 }
 // الطرد: يطلع من الكروب ويكدر يرجع بالرابط (مو حظر دائم). إذا الاسم يطابق أكثر من واحد ما يطرد أحد
@@ -1630,10 +1630,40 @@ const VERB: Record<string, string> = { delete: "امسح|احذف|شيل|مسح"
   say: "دز|ادز|ارسل|انشر|اكتب|كول|گول|قول|كللهم|گللهم|بلغ|ذكر|خبر|رحب|عايد|هني|جاوب|رد", poll: "تصويت|استفتاء|صوت", add: "ضيف|اضف|سجل|حط|نزل|حدث|ارفع|انشر", reply: "رد|ترد|جاوب", unreply: "الغ|الغي|شيل|وقف|امسح", daily: "يوم|يوميا", undaily: "الغ|الغي|شيل|وقف|امسح" };
 const NOT_ON_QUESTION = ["delete", "kick", "mute", "unmute", "pin", "unpin", "cant"];
 const saidVerb = (act: string, t: string) => !(NOT_ON_QUESTION.includes(act) && /[؟?]\s*$/.test(t.trim())) && (!VERB[act] || new RegExp("(?:^| )و?(?:" + VERB[act] + ")(?:ه|ها|هن|هم|لي|ي|له|لها|لهم)?(?=$|[ ،,.:!؟?])").test(nrm(t)));
+async function onOrdBtn(cq: any, ok: boolean, id: string) {
+  const done = (text: string) => tgApi("answerCallbackQuery", { callback_query_id: cq.id, text, show_alert: true });
+  if (!(await ownerIds()).includes(Number(cq.from.id))) return done("هذا الزر للمالك فقط");
+  const { data: r } = await db.from("bot_drafts").delete().eq("id", id).eq("tg_id", cq.from.id).gte("created_at", new Date(Date.now() - 86400e3).toISOString()).select("body").maybeSingle(); // الحذف يحجزها، فضغطتين ما تنشر مرتين
+  const edit = (text: string) => tgApi("editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: text.slice(0, 4000) });
+  if (!r) return done("هالمسودة انتهت");
+  if (!ok) { await edit("تم الإلغاء"); return done("ما نشرت شي"); }
+  const b: any = r.body, g = (await db.from("settings").select("value").eq("key", "private_group").maybeSingle()).data?.value;
+  const d: any = b.say ? await tgApi("sendMessage", { chat_id: g, text: b.say }) : await tgApi("sendPoll", { chat_id: g, question: b.q, options: b.opts.map((text: string) => ({ text })), is_anonymous: false });
+  await edit(d?.ok ? "✅ انتشرت بالكروب" : "ما كدرت أنشر: " + String(d?.description || "خطأ").slice(0, 150)); return done(d?.ok ? "انتشرت" : "ما انتشرت");
+}
+// محادثة المالك الخاصة: أمر ينفذه، وغير الأمر يجاوبه
+async function onOwnerChat(m: any, t: string) {
+  if (await onOrder(m, bareOf(t))) return;
+  const { data: h } = await db.from("bot_chat").select("q, a").eq("user_id", m.from.id).gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).order("id", { ascending: false }).limit(4);
+  const r = await chatAI(t, "", "", (h || []).reverse(), true, false, await ownerMem(m, t));
+  await tgApi("sendMessage", { chat_id: m.from.id, text: (r.text || "ما كدرت أجاوب هسه، عيدها بعد شوية").slice(0, 4000) });
+  if (r.text) await db.from("bot_chat").insert({ user_id: m.from.id, q: t.slice(0, 500), a: r.text.slice(0, 1000) });
+}
 async function onOrder(m: any, t: string) { // المالك متأكد منه قبل النداء
   const re = m.reply_to_message, o = await order(t, !!re); if (!o || o.act === "none" || !saidVerb(o.act, t)) return false;
   const chat_id = m.chat.id, say = (text: string) => tgApi("sendMessage", { chat_id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = async (d: any, ok = "") => { if (!d?.ok) await say("ما كدرت أنفذه: " + String(d?.description || "خطأ").slice(0, 150)); else if (ok) await say(ok); };
+  if (m.chat.type === "private") {
+    if (["pin", "unpin", "delete", "mute", "unmute", "kick"].includes(o.act)) { await say("هذا سويه بالكروب: رد على الرسالة وكلي شتريد"); return true; }
+    if (o.act === "say" || o.act === "poll") {
+      const text = String(o.text || "").trim().slice(0, 4000), q = String(o.question || "").trim().slice(0, 300), opts = (Array.isArray(o.options) ? o.options : []).map((x: any) => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 10);
+      if (o.act === "say" ? !text || foreign(text) : !q || opts.length < 2) { await say("ما فهمت النص كامل، اكتبه مرة ثانية"); return true; }
+      const id = b64u(crypto.getRandomValues(new Uint8Array(12))), body = o.act === "say" ? { say: text } : { q, opts };
+      const { error } = await db.from("bot_drafts").insert({ id, tg_id: m.from.id, body });
+      await tgApi("sendMessage", { chat_id, text: error ? "ما انحفظت المسودة، عيدها" : "هذا الي راح ينشر بالكروب:\n\n" + (o.act === "say" ? text : "📊 " + q + "\n• " + opts.join("\n• ")), ...(error ? {} : { reply_markup: { inline_keyboard: [[{ text: "✅ انشر", callback_data: "ord:ok:" + id }, { text: "❌ إلغاء", callback_data: "ord:no:" + id }]] } }) });
+      return true;
+    }
+  }
   if (o.act === "add") return await onAdd(m, /^(?:يا بوت |بوت )?(?:ضيف|اضف)/.test(nrm(t)) ? t : "ضيف " + t);
   if (o.act === "mute" || o.act === "unmute") {
     const who = String(o.who || "").replace(/[\n\r]/g, " ").slice(0, 60), h = Number(o.hours);
@@ -2710,6 +2740,7 @@ async function onMsg(m: any) {
   if (parseAdd(t) && !m.forward_origin && !m.forward_date) { const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle(); if (a?.role === "owner") { (globalThis as any).EdgeRuntime.waitUntil(onAdd(m, t).then((x) => x || tgApi("sendMessage", { chat_id: m.from.id, text: "اكتب ما تريد إضافته، مثل:\nضيف كوز برمجة عملي لكروب A يوم الثلاثاء الساعة 8:30 بـ Lab 1" })).catch((e) => console.error("edu add", String(e)))); return; } }
   // رمز الدخول: /start أو /code أو كلمة «رمز/كود» — إلا رابط ربط الحساب (L...)
   if ((isStart && !arg.startsWith("L")) || /^\/?(code|login)$/i.test(t) || /^(كود|رمز|الرمز|الكود)$/.test(t)) await sendLoginCode(m.from);
+  else if (!isStart && t && !t.startsWith("/") && !m.forward_origin && !m.forward_date && (await ownerIds()).includes(Number(m.from.id))) (globalThis as any).EdgeRuntime.waitUntil(onOwnerChat(m, t).catch((e) => console.error("edu owner chat", String(e))));
 }
 
 // ===== خريطة الكلية: تعديلات المالك والممثلين تنحفظ للكل، وملصقات QR توصل للبوت =====
@@ -2771,6 +2802,7 @@ async function onUpdate(u: any) {
   const cq = u?.callback_query; if (!cq) return;
   const kp = /^keep:(a|d):(\d{5,15}|u_\w{3,32})$/.exec(String(cq.data || "")); if (kp) { try { await onKeepBtn(cq, kp[1], kp[2]); } catch (e) { console.error("edu keep", String(e)); } return; }
   const tom = /^tom:(y|n|ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (tom) { try { await onTomBtn(cq, tom[1], tom[2]); } catch (e) { console.error("edu tom", String(e)); } return; }
+  const od = /^ord:(ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (od) { try { await onOrdBtn(cq, od[1] === "ok", od[2]); } catch (e) { console.error("edu ord", String(e)); } return; }
   const ad = /^add:(ok|no):([\w-]{16})$/.exec(String(cq.data || "")); if (ad) { try { await onAddBtn(cq, ad[1] === "ok", ad[2]); } catch (e) { console.error("edu add", String(e)); } return; }
   const mf = /^maf:(j|go|me|a|end|c):(maf[\w-]{12})(?::(\d{1,2}))?$/.exec(String(cq.data || "")); if (mf) { try { await onMafBtn(cq, mf[1], mf[2], mf[3] === undefined ? -1 : Number(mf[3])); } catch (e) { console.error("edu maf", String(e)); } return; }
   const dk = /^bra:(j|go|x|me|vo|v|end|g|nx|k|c):(bra[\w-]{12})(?::(\d{1,2}))?$/.exec(String(cq.data || "")); if (dk) { try { await onDakhilBtn(cq, dk[1], dk[2], dk[3] === undefined ? -1 : Number(dk[3])); } catch (e) { console.error("edu dkh", String(e)); } return; }
@@ -2838,6 +2870,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.guard) return json({ guard: ["بوت احميه", "بوت احمي هذا", "يا بوت شيل الحماية", "بوت الغي حمايته", "احميه", "بوت احمينا من الامتحان"].map((x) => [x, guardCmd(x)]) });
     if (body.action === "chat_test" && body.ohelp) return json({ ohelp: OWNER_HELP });
     if (body.action === "chat_test" && body.names) { const x: any = await pickStudent(false, ""); return json({ names: ["يا بوت رحب بمحمد ماجد", "يا بوصلة رحب بضيفك محمد", "بوت رحب بيه", "بوت جيبلي اسم طالب", "يا بوصلة اختار اسم طالبة من كروب b", "رحب بمحمد"].map((v) => [v, nameCmd(v)]), found: (await keepFind("محمد ماجد")).length, picked: !!x }); }
+    if (body.action === "chat_test" && body.orders) return json({ orders: await Promise.all((body.orders as string[]).slice(0, 8).map(async (x) => { const o: any = await order(x, false); return [x, o?.act || "", !!o && o.act !== "none" && saidVerb(o.act, x), o?.text || o?.question || o?.who || ""]; })) });
     if (body.action === "chat_test" && body.replay) {
       const out: any[] = [];
       for (const [q, uid] of (body.replay as any[]).slice(0, 12)) {

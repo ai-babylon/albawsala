@@ -1738,8 +1738,9 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
     + " وإذا السؤال برمجي: انطي الحل وسببه وبديل أحسن إذا أكو." : "", LIMITS].filter(Boolean).join("\n\n");
   const hard = owner || study || !!play || !!bot || q.length > 25 || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
   const roast = rami && !owner && (await db.from("settings").select("value").eq("key", "rami_roast").maybeSingle()).data?.value !== "0";
-  const ask = (extra: string) => gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys + extra, roast ? contents.slice(-1) : contents, { temp: owner || sched ? 0.1 : 0.5, ...(hard ? { models: STRONG, think: study ? "high" : "medium", max: 5000, wait: 35000 } : { max: 1500 }) }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw)))); // للمالك يبقى اليوزر مثل ما هو
+  const ask = (extra: string) => gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys + extra, roast ? contents.slice(-1) : contents, { temp: owner || sched ? 0.1 : 0.5, ...(hard ? { models: STRONG, think: "medium", max: 5000, wait: 30000 } : { max: 1500 }) }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw)))); // للمالك يبقى اليوزر مثل ما هو
   let out = await ask("");
+  if (!out.text) out = await gem(sys, contents, { temp: sched ? 0.1 : 0.4, max: 1500 }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw))));
   const boss2 = keyVal(bossName());
   if (!boss2 || roast || !out.text) return out;
   const why = await verdict(sys, q, out.text, boss2); if (!why) return out;

@@ -1527,7 +1527,8 @@ async function dayText(grp: string, word: string) {
   const C = (ch || []).map((c: any) => { const l: any = (tt || []).find((x: any) => x.id === c.lecture_id); return l ? "⚠️ " + l.course + ": " + [c.type, c.new_room, c.note].filter(Boolean).join(" ") : ""; }).filter(Boolean);
   const clean = (x: any) => String(x || "").replace(/https?:\S+/g, "").replace(/\s+/g, " ").trim();
   const N = (an || []).filter((x: any) => !x.groups?.length || x.groups.some((g: string) => mine.includes(g))).map((x: any) => ({ at: x.created_at, t: [clean(x.title), clean(x.body)].filter(Boolean).join(": ").slice(0, 160) }))
-    .filter((x: any) => !PRIVATE_RE.test(x.t) && /محاضر|تاجل|تاجيل|الغ|كوز|امتحان/.test(nrm(x.t))).slice(0, 3).map((x: any) => "• (" + DAYS[new Date(Date.parse(x.at) + 3 * 3600e3).getUTCDay()] + ") " + x.t);
+    .filter((x: any) => { const n = nrm(x.t), wrote = new Date(Date.parse(x.at) + 3 * 3600e3).toISOString().slice(0, 10), before = new Date(at.getTime() - 86400e3).toISOString().slice(0, 10);
+      return !PRIVATE_RE.test(x.t) && /محاضر|تاجل|تاجيل|الغ|كوز|امتحان/.test(n) && (n.includes(nrm(DAYS[d])) || (wrote === iso && /اليوم|الان|هسه/.test(n)) || (wrote === before && /باجر|غدا|بكره/.test(n))); }).slice(0, 3).map((x: any) => "• (" + DAYS[new Date(Date.parse(x.at) + 3 * 3600e3).getUTCDay()] + ") " + x.t);
   return ["📅 " + DAYS[d] + " " + Number(iso.slice(8)) + "/" + Number(iso.slice(5, 7)), L.length ? L.join("\n") : "ماكو محاضرات بالجدول الأسبوعي", ...C, N.length ? "📢 آخر التبليغات (هي الأصح إذا خالفت الجدول):\n" + N.join("\n") : L.length ? "" : "عطلة سعيدة 🌷"].filter(Boolean).join("\n\n");
 }
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {

@@ -1567,8 +1567,10 @@ async function onKick(m: any, who: string) {
   await tgApi("unbanChatMember", { chat_id: m.chat.id, user_id: id, only_if_banned: true });
   return say("تم إخراج " + (name || "العضو") + " من الكروب");
 }
+const VERB: Record<string, string> = { delete: "امسح|احذف|شيل|مسح", kick: "اطرد|طرد|شيل", mute: "اكتم|كتم|سكت", unmute: "افتح|فك|الغ|الغي|شيل", pin: "ثبت", unpin: "الغ|الغي|شيل|فك" };
+const saidVerb = (act: string, t: string) => !VERB[act] || (!/[؟?]\s*$/.test(t.trim()) && new RegExp("(?:^| )(?:" + VERB[act] + ")(?:ه|ها|هن|هم|لي|ي|له|لها)?(?= |$)").test(nrm(t)));
 async function onOrder(m: any, t: string) { // المالك متأكد منه قبل النداء
-  const re = m.reply_to_message, o = await order(t, !!re); if (!o || o.act === "none") return false;
+  const re = m.reply_to_message, o = await order(t, !!re); if (!o || o.act === "none" || !saidVerb(o.act, t)) return false;
   const chat_id = m.chat.id, say = (text: string) => tgApi("sendMessage", { chat_id, text: text.slice(0, 4000), reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
   const done = async (d: any, ok = "") => { if (!d?.ok) await say("ما كدرت أنفذه: " + String(d?.description || "خطأ").slice(0, 150)); else if (ok) await say(ok); };
   if (o.act === "add") return await onAdd(m, /^(?:يا بوت |بوت )?(?:ضيف|اضف)/.test(nrm(t)) ? t : "ضيف " + t);
@@ -1609,7 +1611,7 @@ async function onOrder(m: any, t: string) { // المالك متأكد منه ق
   const p = { chat_id, message_id: re.message_id };
   if (o.act === "pin") await done(await tgApi("pinChatMessage", p), "تم التثبيت");
   else if (o.act === "unpin") await done(await tgApi("unpinChatMessage", p), "انشال التثبيت");
-  else await done(await tgApi("deleteMessage", p));
+  else { const d: any = await tgApi("deleteMessage", p); await done(d); if (d?.ok) await tgApi("sendMessage", { chat_id: m.from.id, text: ("🗑 مسحت بأمرك «" + t.slice(0, 100) + "» رسالة " + [re.from?.first_name, re.from?.last_name].filter(Boolean).join(" ") + ":\n" + (re.text || re.caption || "(بدون نص)")).slice(0, 4000) }); }
   return true;
 }
 // للمالك بس: منو الي يقصده (الرسالة الي رد عليها، المنشن، أو الاسم) من بيانات التطبيق: الاسم والكروب واليوزر فقط
@@ -2772,6 +2774,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.guard) return json({ guard: ["بوت احميه", "بوت احمي هذا", "يا بوت شيل الحماية", "بوت الغي حمايته", "احميه", "بوت احمينا من الامتحان"].map((x) => [x, guardCmd(x)]) });
     if (body.action === "chat_test" && body.ohelp) return json({ ohelp: OWNER_HELP });
     if (body.action === "chat_test" && body.names) { const x: any = await pickStudent(false, ""); return json({ names: ["يا بوت رحب بمحمد ماجد", "يا بوصلة رحب بضيفك محمد", "بوت رحب بيه", "بوت جيبلي اسم طالب", "يا بوصلة اختار اسم طالبة من كروب b", "رحب بمحمد"].map((v) => [v, nameCmd(v)]), found: (await keepFind("محمد ماجد")).length, picked: !!x }); }
+    if (body.action === "chat_test" && body.verb) return json({ verb: [["delete", "شتكول اطفيك يا بوصلة؟"], ["delete", "بوصلة اطفيك؟"], ["delete", "يا بوصلة ليش تحذف رسايل بكيفك"], ["delete", "يا بوصلة امسح هاي"], ["delete", "بوت احذفها"], ["kick", "بوت اطرده"], ["mute", "بوصلة اكتملي هذا"], ["mute", "بوت اكتمه ساعة"], ["unmute", "بوت افتح الكتم"], ["pin", "بوت ثبتها"]].map(([a, x]) => [a, x, saidVerb(a, x)]) });
     if (body.action === "chat_test" && body.sched) { const q = "يا بوصلة شوكت محاضرة دكتور رافد؟"; return json({ sched: isSched(q), smart: (await smart(q, []))?.text || null, a: (await chatAI(q, "", "", [], true, false, "")).text }); }
     if (body.action === "chat_test" && body.rep) { const note = await repNote(944874860); return json({ rep: note.slice(-330), a: (await chatAI("يا بوصلة لك اني ممثل الثالثة متدري؟ وهسه اطفيك", "", "E", [], false, false, note)).text }); }
     if (body.action === "chat_test" && body.gfix) return json({ gfix: ["بوت هاي بنية", "يا بوت هذا ولد", "بوت هذي بنت", "هذا ولد", "بوت هذا ولد زين"].map((x) => [x, genderFix(x)]) });

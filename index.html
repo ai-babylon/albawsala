@@ -3844,7 +3844,7 @@ function nowNextHTML(){
   if (hol) return head + `<div class="card pad">🎉 عطلة${hol.title ? " — " + esc(hol.title) : ""}</div>`;
   if (onlineDays().includes(day)) return head + `<div class="card pad">💻 اليوم دوام إلكتروني — <a href="#" id="seeTue" style="color:var(--link)">شوف الجدول</a></div>`;
   const mine = S.tt.filter(l => l.day === day && (l.groups || []).includes(S.grp)).sort((a, b) => toMin(a.start_time) - toMin(b.start_time) || a.period - b.period);
-  if (!mine.length) return head + `<div class="card glow"><div class="pad" style="color:var(--hint)">لا توجد محاضرات اليوم ☕</div>${upcomingDayHTML(1)}</div>`;
+  if (!mine.length) return head + `<div class="card glow"><div class="pad" style="color:var(--hint)">عطلة سعيدة 🌷</div>${upcomingDayHTML(1)}</div>`;
   const cur = mine.find(l => toMin(l.start_time) <= mins && mins < toMin(l.end_time));
   const next = mine.find(l => toMin(l.start_time) > mins);
   let top = "";
@@ -5580,7 +5580,7 @@ function checkBadges(){
 // ===== عطلة نهاية الأسبوع + ادعُ زملاءك =====
 { const _nn = nowNextHTML; nowNextHTML = function(){
   const h = _nn(), d = new Date().getDay();
-  return d === 5 || d === 6 ? h.replace("لا توجد محاضرات اليوم ☕", "عطلة نهاية الأسبوع 🌙 استريح، وإذا عندك وكت راجع شوية") : h;
+  return d === 5 || d === 6 ? h : h;
 }; }
 const BOT_LINK = "https://t.me/IT_AI_AB_bot";
 function shareApp(){
@@ -9188,13 +9188,13 @@ function ttDayHTML(grp){
   const head = `${days}<h2><span>${dayName(day)} <small style="font-weight:400">${ttDateObj(day).toLocaleDateString("ar-IQ", { day: "numeric", month: "long" })}${isToday ? " • اليوم" : ""}</small></span></h2>`;
   const hol = holidayOn(date);
   if (hol) { const on = holOnl(day, grp);
-    if (!on.length) return head + `<div class="ttempty hol">🎉<b>عطلة${hol.title ? " — " + esc(hol.title) : ""}</b><small>ماكو محاضرات هذا اليوم</small></div>`;
+    if (!on.length) return head + `<div class="ttempty hol">🎉<b>عطلة${hol.title ? " — " + esc(hol.title) : ""}</b><small>عطلة سعيدة 🌷</small></div>`;
     return head + `<div class="card pad" style="margin-bottom:8px">🎉 <b>عطلة${hol.title ? " — " + esc(hol.title) : ""}</b><small style="display:block;color:var(--hint);margin-top:4px">الحضوري ماكو، بس عندكم ${on.length === 1 ? "محاضرة أونلاين" : on.length + " محاضرات أونلاين"} 🌐</small></div><div class="card tl" style="padding:10px">${on.map(l => ttCard(l, date, true)).join("")}</div>`; }
   if (onlineDays().includes(day)) return head + `<div class="card pad" style="margin-bottom:8px">${TI("device-laptop")} <b>يوم إلكتروني</b> — الجدول كما هو (اضغط للتكبير) 👇</div>
     ${S.settings.online_image ? `<div style="margin:0 16px"><img data-zoom src="${esc(S.settings.online_image)}" style="width:100%;border-radius:12px;display:block;cursor:zoom-in" alt="جدول اليوم الإلكتروني"></div>` : ""}`;
   const { mine, rest } = ttDayList(day, grp, S.showOthers);
   const anyAll = S.tt.some(l => l.day === day && !l.replaces && (!grp || (l.groups || []).includes(grp)));
-  if (!mine.length && !rest.length) return head + (anyAll && (S.ttF.subj || S.ttF.kind) ? `<div class="ttempty">${TI("filter")}<b>ماكو محاضرات تطابق الفلتر</b><button class="btn sec" id="ttclr" style="margin:8px 0 0;width:auto">مسح الفلاتر</button></div>` : `<div class="ttempty">☕<b>ماكو محاضرات${grp ? " لكروب " + grp : ""} هذا اليوم</b></div>`);
+  if (!mine.length && !rest.length) return head + (anyAll && (S.ttF.subj || S.ttF.kind) ? `<div class="ttempty">${TI("filter")}<b>ماكو محاضرات تطابق الفلتر</b><button class="btn sec" id="ttclr" style="margin:8px 0 0;width:auto">مسح الفلاتر</button></div>` : `<div class="ttempty">🌷<b>عطلة سعيدة</b></div>`);
   const P = dayPeriods(day), nd = new Date(), nowM = nd.getHours() * 60 + nd.getMinutes();
   const rows = P.map(p => {
     const m = mine.filter(l => l.period === p.period), r = rest.filter(l => l.period === p.period);
@@ -9224,7 +9224,7 @@ function ttWeekHTML(grp){
     });
   });
   h += `</div></div>`;
-  if (!any) return h + `<div class="ttempty">${S.ttF.subj || S.ttF.kind ? `${TI("filter")}<b>ماكو محاضرات تطابق الفلتر</b><button class="btn sec" id="ttclr" style="margin:8px 0 0;width:auto">مسح الفلاتر</button>` : `☕<b>ماكو محاضرات لكروب ${grp} بهذا الأسبوع</b>`}</div>`;
+  if (!any) return h + `<div class="ttempty">${S.ttF.subj || S.ttF.kind ? `${TI("filter")}<b>ماكو محاضرات تطابق الفلتر</b><button class="btn sec" id="ttclr" style="margin:8px 0 0;width:auto">مسح الفلاتر</button>` : `🌷<b>عطلة سعيدة</b>`}</div>`;
   const leg = [...used.values()].map(u => `<span><i style="--sc:${u.c}"></i>${esc(u.n)}</span>`).join("");
   return h + (leg ? `<div class="wkleg">${leg}</div>` : "") + `<p class="hint2" style="margin:8px 16px 0">${TI("eye")} اضغط على أي محاضرة حتى تشوف تفاصيلها، أو على اسم اليوم حتى تفتحه</p>`;
 }
@@ -9606,7 +9606,7 @@ function hmToday(dl){
       <b dir="auto">${esc(arName(l.course))}</b><em>${fmt12(l.start_time)}–${fmt12(l.end_time)} • ${l.kind === "practical" ? "عملي" : "نظري"}${room ? " • " + esc(room) : ""}${ch && ch.type === "moved" ? " (قاعة جديدة)" : ""}</em></span>
       <span class="hmgo">${TI("chevron-left")}</span>
       ${nx.live ? `<span class="prog"><i data-pa="${nx.a}" data-pb="${nx.b}" style="width:${Math.min(100, (Date.now() - nx.a) / (nx.b - nx.a) * 100).toFixed(1)}%"></i></span>` : ""}</button>`; }
-  const note = hol ? `🎉 اليوم عطلة${hol.title ? " — " + esc(hol.title) : ""}` : wd > 4 && !todayHas ? "ماكو دوام اليوم" : todayHas && nx && nx.k > 0 ? "خلصت محاضرات اليوم ✅" : !todayHas && wd <= 4 && !onlineDays().includes(wd) ? "ماكو محاضرات إلك اليوم ☕" : "";
+  const note = hol ? `🎉 اليوم عطلة${hol.title ? " — " + esc(hol.title) : ""}` : wd > 4 && !todayHas ? "عطلة سعيدة 🌷" : todayHas && nx && nx.k > 0 ? "خلصت محاضرات اليوم ✅" : !todayHas && wd <= 4 && !onlineDays().includes(wd) ? "عطلة سعيدة 🌷" : "";
   const e = dl.up[0], late = dl.late[0];
   let ev = "";
   const one = (x, tag) => { const [kn, ki, kc] = hmKind(x), s = subjOf(x.subject_id), ts = new Date(x.exam_at).getTime(), soon = ts - Date.now() < 2 * 864e5;

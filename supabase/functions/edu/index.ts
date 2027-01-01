@@ -1531,8 +1531,31 @@ async function dayText(grp: string, word: string) {
       return !PRIVATE_RE.test(x.t) && /محاضر|تاجل|تاجيل|الغ|كوز|امتحان/.test(n) && (n.includes(nrm(DAYS[d])) || (wrote === iso && /اليوم|الان|هسه/.test(n)) || (wrote === before && /باجر|غدا|بكره/.test(n))); }).filter((x: any, i: number, a: any[]) => !x.k || a.findIndex((y) => y.k === x.k) === i).slice(0, 3).map((x: any) => "• (" + DAYS[new Date(Date.parse(x.at) + 3 * 3600e3).getUTCDay()] + ") " + x.t);
   return ["📅 " + DAYS[d] + " " + Number(iso.slice(8)) + "/" + Number(iso.slice(5, 7)), L.length ? L.join("\n") : "ماكو محاضرات بالجدول الأسبوعي", ...C, N.length ? "📢 آخر التبليغات (هي الأصح إذا خالفت الجدول):\n" + N.join("\n") : L.length ? "" : "عطلة سعيدة 🌷"].filter(Boolean).join("\n\n");
 }
+const SUBJ: [RegExp, string][] = [[/معماري/, "Computer Architecture"], [/برمج/, "Programming Fundamentals"], [/رياضيات/, "Mathematics for AI"], [/(?:^| )(?:ال|بال)?عربي(?= |[؟?]|$)/, "Arabic Language I"], [/حقوق|ديمقراط/, "Democracy and Human Rights"], [/علوم (?:ال)?حاسوب|مقدمه (?:ال)?حاسوب/, "Introduction to Computer Science"], [/ذكاء/, "Introduction to Artificial Intelligence"]];
+const factAsked = (q: string): { kind: string; course: string } | null => { const n = nrm(q); if (n.length > 60) return null; const course = SUBJ.find((x) => x[0].test(n))?.[1] || "";
+  if (/(?:شوكت|يمته|متي) .{0,20}(?:امتحان|كوز)|(?:اكو|عدنا|عدنه) (?:شي )?(?:امتحان|امتحانات|كوز|كوزات)|(?:امتحان|كوز)\S* (?:.{0,15} )?(?:شوكت|يمته|متي)/.test(n)) return { kind: "exam", course };
+  if (!course) return null;
+  if (/(?:منو|مين|اسم) .{0,8}(?:دكتور|استاذ|تدريسي|مدرس)|(?:دكتور|استاذ|تدريسي|مدرس)\S* .{0,25}(?:منو|مين)/.test(n)) return { kind: "teacher", course };
+  if (/(?:وين|بيا) .{0,12}(?:قاعه|مختبر|لاب|محاضره|عملي|نظري)|(?:قاعه|مختبر)\S* .{0,25}(?:وين|شنو)/.test(n)) return { kind: "room", course };
+  return null; };
+async function factAnswer(grp: string, a: { kind: string; course: string }) {
+  const mine = grp === "A" || grp === "B" ? [grp] : ["A", "B"];
+  if (a.kind === "exam") {
+    const { data } = await db.from("exams").select("title, exam_at, location, groups").eq("status", "approved").is("cancelled_at", null).gte("exam_at", new Date().toISOString()).order("exam_at").limit(30);
+    const word = a.course ? SUBJ.find((x) => x[1] === a.course)![0] : null;
+    const L = (data || []).filter((e: any) => (!e.groups?.length || e.groups.some((g: string) => mine.includes(g))) && (!word || word.test(nrm(String(e.title))) || String(e.title).includes(a.course))).slice(0, 8)
+      .map((e: any) => "• " + new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(e.exam_at)) + " — " + e.title + (e.location ? " — " + e.location : ""));
+    return L.length ? "📝 الامتحانات والكوزات الجاية:\n" + L.join("\n") : "ماكو امتحان أو كوز مسجّل بالتطبيق حالياً" + (word ? " لهاي المادة" : "");
+  }
+  const { data } = await db.from("timetable").select("kind, room, teacher, groups").eq("status", "approved").eq("course", a.course).overlaps("groups", mine);
+  if (!data?.length) return "";
+  const line = (l: any) => { const g = (l.groups || []).filter((x: string) => mine.includes(x)); return (l.kind === "practical" ? "العملي" : "النظري") + (mine.length === 2 && g.length === 1 ? " كروب " + g[0] : ""); };
+  const rows = a.kind === "room" ? data.map((l: any) => "• " + line(l) + ": " + (l.room || "القاعة ما محددة")) : data.map((l: any) => "• " + line(l) + ": " + (l.teacher || "ما محدد"));
+  return [...new Set(rows)].sort().join("\n");
+}
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
   const day = dayAsked(q); if (day) return { text: await dayText(grp, day), model: "table" };
+  const fact = factAsked(q); if (fact) { const a = await factAnswer(grp, fact); if (a) return { text: a, model: "table" }; }
   if (wantsWeek(q)) { const w = await weekText(grp); if (w) return { text: w, model: "table" }; }
   if (CRISIS.test(nrm(q))) return { text: CRISIS_TEXT, model: "fixed" };
   if (!owner && YEAR_JOKE.test(nrm(q))) return { text: YEAR_REPLY[rndN(YEAR_REPLY.length)], model: "fixed" };

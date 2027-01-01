@@ -2832,14 +2832,42 @@ async function onNudge(m: any, t: string, dry = false) {
 const USERS = /@(?!IT_AI_AB_bot)[A-Za-z]\w{3,}/gi;
 const hideUsers = (s: string) => s.replace(USERS, "").replace(/[ \t]{2,}/g, " ").trim();
 const asksSecret = (t: string) => /(?:منو|مين) .{0,25}(?:ذيب|ذئب|دخيل|مافيا)|(?:ذيب|ذئب|دخيل|مافيا) (?:هو )?(?:منو|مين)/.test(nrm(t));
+function nameHits(t: string, names: string[]): number[] {
+  const txt = " " + t.replace(/[،,.:!؟?()«»]/g, " ").replace(/ +/g, " ").trim() + " ";
+  const units = (n: string) => n.replace(/(^| )(عبد|ابو|ام) /g, "$1$2_").replace(/ (العابدين|الدين|الله|الزهراء)(?= |$)/g, "_$1").split(" ").map((w: string) => w.replace(/_/g, " "));
+  const best = new Map<string, { k: number; i: number[] }>();
+  names.forEach((n: string, i: number) => {
+    const u = units(n); let k = 0;
+    for (let j = 2; j <= u.length; j++) if (new RegExp(" [ولب]?" + u.slice(0, j).join(" ").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " ").test(txt)) k = j;
+    if (!k) return;
+    const key = u[0] + " " + u[1], b = best.get(key);
+    if (!b || k > b.k) best.set(key, { k, i: [i] }); else if (k === b.k) b.i.push(i);
+  });
+  return [...best.values()].filter((b) => b.i.length === 1).map((b) => b.i[0]);
+}
+// منشن لكل طالب ينذكر اسمه (اسمين على الأقل وما يشبه غيره). أكثر من 3 أسماء = قائمة، ما نمنشن
+async function onNamed(m: any, t: string) {
+  const x = nrm(t);
+  if (m.forward_origin || x.split(" ").length < 2) return;
+  const sec = await secOf(m.chat.id); if (!sec) return;
+  const { data: st } = await db.from("students").select("tg_id, full_name, grp").limit(1000);
+  const L = (st || []) as any[], found = nameHits(x, L.map((r) => nrm(String(r.full_name || ""))));
+  if (!found.length || found.length > 3) return;
+  const owners = await ownerIds(), hl = await hidden(), who: { id: number; name: string }[] = [];
+  for (const i of found) {
+    const r = L[i], { data: ln } = await db.from("tg_links").select("tg_id").eq("web_id", r.tg_id).maybeSingle(), id = Number(ln?.tg_id || r.tg_id);
+    if (id > 0 && id !== Number(m.from.id) && (SECS[sec - 1].includes(r.grp) || owners.includes(id)) && !hl.some((h) => h.id === id)) who.push({ id, name: String(r.full_name).trim().split(/\s+/).slice(0, 2).join(" ") });
+  }
+  if (!who.length) return;
+  let text = ""; const entities: any[] = [];
+  for (const w of who) { if (text) text += "، "; entities.push({ type: "text_mention", offset: text.length, length: w.name.length, user: { id: w.id, is_bot: false, first_name: w.name } }); text += w.name; }
+  await tgApi("sendMessage", { chat_id: m.chat.id, text: text + " 👆", entities, reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
+}
 async function onChat(m: any, t: string) {
   if (!["group", "supergroup"].includes(m.chat.type) || !t || t.startsWith("/") || !m.from?.id || m.from.is_bot || m.sender_chat) return;
   const cmd = /^(?:(?:يا )?(?:بوت|بوصله) )?(وقف|شغل) (?:ال)?محادثه$/.exec(nrm(t)), toBot = BOT_ID > 0 && m.reply_to_message?.from?.id === BOT_ID, called = toBot || CALLED.test(nrm(t));
   const follow = !cmd && !called && !m.reply_to_message && !m.forward_origin && !!(await db.from("bot_chat").select("id").eq("user_id", m.from.id).gte("created_at", new Date(Date.now() - 45e3).toISOString()).limit(1).maybeSingle()).data; // يكمل كلامه مع البوت
-  if (/(?:^|[ ،])[ولب]?حسين سعد(?=$|[ ،,.:!؟?])/.test(nrm(t)) && await secOf(m.chat.id)) {
-    const boss = (await ownerIds())[0];
-    if (boss && boss !== Number(m.from.id)) await tgApi("sendMessage", { chat_id: m.chat.id, text: "حسين سعد، ذكروا اسمك 👆", entities: [{ type: "text_mention", offset: 0, length: 8, user: { id: boss, is_bot: false, first_name: "حسين" } }], reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } });
-  }
+  await onNamed(m, t).catch((e) => console.error("edu named", String(e))); // من يجيب أحد اسم طالب، يمنشنه
   if (!cmd && !called && !follow) return;
   if (!toBot && /@hsm_na/i.test(t) && !/^(?:يا )?(?:ال)?(?:بوصله|بوت)(?= |$)/.test(nrm(t))) return; // الكلام لحسين، ما نجاوب مكانه
   const { data: st } = await db.from("settings").select("key, value").in("key", ["blocked_words", "chat_off", "chat_off:2", "chat_off:3", "chat_rami"]), S = Object.fromEntries((st || []).map((r: any) => [r.key, r.value]));

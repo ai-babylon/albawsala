@@ -988,12 +988,18 @@ async function botStatus(): Promise<string> {
   const count = async (table: string) => (await db.from(table).select("*", { count: "exact", head: true }).gte("created_at", since)).count ?? "؟";
   const [msgs, replies, warns, games] = await Promise.all([count("group_msgs"), count("bot_chat"), count("bot_warns"), db.from("bot_drafts").select("*", { count: "exact", head: true }).gte("created_at", since).or("id.like.maf*,id.like.bra*,id.like.rac*").then((r: any) => r.count ?? "؟")]);
   const kept = (await db.from("settings").select("*", { count: "exact", head: true }).like("key", "clean_skip%")).count ?? "؟";
-  return "📊 حالة البوت (آخر ٢٤ ساعة)\n\n💬 رسائل الكروب المحفوظة: " + msgs + "\n🤖 ردود البوت: " + replies + "\n🎮 ألعاب وفعاليات: " + games + "\n⚠️ تحذيرات قائمة: " + warns + "\n✅ مستثنين من التصفية: " + kept + "\n🔑 مفاتيح Gemini: " + gemKeys().length + " من 3";
+  return "📊 حالة البوت (آخر ٢٤ ساعة)\n\n💬 رسائل الكروب المحفوظة: " + msgs + "\n🤖 ردود البوت: " + replies + "\n🎮 ألعاب وفعاليات: " + games + "\n⚠️ تحذيرات قائمة: " + warns + "\n✅ مستثنين من التصفية: " + kept + "\n🔑 مفاتيح الرد: " + gemKeys().length + " من 2\n🧐 المشرف: " + (Deno.env.get("GEMINI_KEY_3") ? "شغال" : "مطفي (ينقصه GEMINI_KEY_3)");
 }
 const helpAsk = (t: string) => /^(?:اوامر|اوامري|الاوامر|شنو (?:هي )?(?:اوامري|الاوامر))[؟?]?$/.test(nrm(t));
-const OWNER_HELP = "🧭 أوامرك\n\nبالخاص ويا البوت:\n• حالة البوت\n• استثناء @يوزر (أو الاسم أو رقم الحساب)\n• الاستثناءات\n• تعلم: …… (تعليمة جديدة للبوت)\n\nبكروب الطلاب:\n• اكتم / افتح الكتم (رد على رسالته)\n• طرده (رد على رسالته)\n• احظر كلمة ……\n• وقف المحادثة / شغل المحادثة\n• وقف الإشراف / شغل الإشراف\n• وقف التصفية / شغل التصفية\n• وقف التعلم / شغل التعلم\n• بوت هاي بنية / بوت هذا ولد (رد على رسالته)\n• بوت احميه / بوت شيل الحماية (رد على رسالته)\n• بوت رحب بـ(الاسم) أو رد على رسالته «بوت رحب بيه»\n• بوت جيبلي اسم طالب (أو طالبة، أو من كروب B)\n• ملف التدريب ينزل بقناة المحادثات كل ليلة\n\nأوامر بكلامك (بالكروب، ناديني):\n• دز / انشر ……\n• ثبّت / امسح (رد على الرسالة)\n• سوي تصويت ……\n• إذا واحد گال (كلمة) رد (الرد)\n• الغي الرد على (كلمة)\n• كل يوم الساعة 8 دز ……\n• الغي الرسالة اليومية\n• الي ما أعرفه أسجله حتى ينضاف";
+const OWNER_HELP = "🧭 أوامرك\n\nبالخاص ويا البوت:\n• حالة البوت\n• استثناء @يوزر (أو الاسم أو رقم الحساب)\n• الاستثناءات\n• تعلم: …… (تعليمة جديدة للبوت)\n• الصح: …… (تصحيح غلط، رد على رسالته أو اكتبها وراه)\n• امتحن البوت\n• تقرير البوت\n\nبكروب الطلاب:\n• اكتم / افتح الكتم (رد على رسالته)\n• طرده (رد على رسالته)\n• احظر كلمة ……\n• وقف المحادثة / شغل المحادثة\n• وقف الإشراف / شغل الإشراف\n• وقف التصفية / شغل التصفية\n• وقف التعلم / شغل التعلم\n• بوت هاي بنية / بوت هذا ولد (رد على رسالته)\n• بوت احميه / بوت شيل الحماية (رد على رسالته)\n• بوت رحب بـ(الاسم) أو رد على رسالته «بوت رحب بيه»\n• بوت جيبلي اسم طالب (أو طالبة، أو من كروب B)\n• ملف التدريب ينزل بقناة المحادثات كل ليلة\n\nأوامر بكلامك (بالكروب، ناديني):\n• دز / انشر ……\n• ثبّت / امسح (رد على الرسالة)\n• سوي تصويت ……\n• إذا واحد گال (كلمة) رد (الرد)\n• الغي الرد على (كلمة)\n• كل يوم الساعة 8 دز ……\n• الغي الرسالة اليومية\n• الي ما أعرفه أسجله حتى ينضاف";
 async function onKeep(m: any, t: string): Promise<boolean> {
   if (helpAsk(t) && (await ownerIds()).includes(Number(m.from.id))) { await tgApi("sendMessage", { chat_id: m.from.id, text: OWNER_HELP }); return true; }
+  const rep = /^تقرير (?:ال)?(?:بوت|بوصله|مراقبه)$/.test(nrm(t)), ex = /^امتحن (?:ال)?(?:بوت|بوصله)$|^امتحان (?:ال)?(?:بوت|بوصله)$/.test(nrm(t)), fix = fixAsk(t);
+  if ((rep || ex || fix) && (await ownerIds()).includes(Number(m.from.id))) {
+    const send = (text: string) => tgApi("sendMessage", { chat_id: m.from.id, text: text.slice(0, 4000) });
+    if (ex) { await send("دأمتحنه، دقيقة..."); (globalThis as any).EdgeRuntime.waitUntil(runExam().then(send).catch((e) => console.error("edu exam", String(e)))); return true; }
+    await send(fix ? await saveFix(Number(m.from.id), fix, String(m.reply_to_message?.text || "")) : await botReport()); return true;
+  }
   if (statusAsk(t) && (await ownerIds()).includes(Number(m.from.id))) { await tgApi("sendMessage", { chat_id: m.from.id, text: await botStatus() }); return true; }
   const ask = keepAsk(t); if (!ask || !(await ownerIds()).includes(Number(m.from.id))) return false;
   const say = (text: string, kb?: any[][]) => tgApi("sendMessage", { chat_id: m.from.id, text, ...(kb ? { reply_markup: { inline_keyboard: kb } } : {}) });
@@ -1558,6 +1564,40 @@ async function review(info: string, q: string, draft: string, key: string) {
   const r = await gem(JUDGE2, [{ role: "user", parts: [{ text: "المعلومات:\n" + info.slice(-14000) + "\n\nرسالة الطالب:\n" + q.slice(0, 500) + "\n\nرد البوت:\n" + draft.slice(0, 1500) }] }], { temp: 0, max: 100, json: true, key });
   return flash(r.text || "")?.ok !== false; // المشرف مشغول أو ما فهم: الرد يمشي
 }
+const fixAsk = (t: string) => /^(?:(?:يا )?(?:بوت|بوصلة|بوصله)[ ،,]+)?(?:الصح|التصحيح)\s*[:：]?\s+([\s\S]{2,400})$/.exec(t.trim())?.[1]?.trim() || "";
+async function saveFix(uid: number, fix: string, bad: string) {
+  const { data } = await db.from("bot_chat").select("q, a").eq(bad ? "a" : "user_id", bad ? bad : uid).order("id", { ascending: false }).limit(1);
+  const q = String(data?.[0]?.q || "").slice(0, 200), wrong = String(bad || data?.[0]?.a || "").slice(0, 200);
+  const { error } = await db.from("settings").insert({ key: "fix:" + Date.now(), value: JSON.stringify({ q, wrong, fix }) });
+  if (!error) await logEv("wrong", q + " ← " + wrong);
+  return error ? "ما انحفظ التصحيح، عيده" : "انحفظ التصحيح ✅" + (q ? "\nالسؤال: " + q : "") + "\nالصح: " + fix;
+}
+async function fixNotes() {
+  const { data } = await db.from("settings").select("value").like("key", "fix:%").order("key", { ascending: false }).limit(30);
+  const L = (data || []).map((r: any) => { try { const x = JSON.parse(r.value); return "- " + (x.q ? "إذا انسأل «" + x.q + "»: " : "") + x.fix; } catch { return ""; } }).filter(Boolean);
+  return L.length ? "تصحيحات حسين (هي الأصح وتغلب أي معلومة ثانية، الأحدث أول):\n" + L.join("\n") : "";
+}
+// ===== امتحان ثابت: أسئلة معروف جوابها =====
+const EXAM: [string, RegExp, RegExp?][] = [
+  ["منو دكتور المعمارية؟", /تحسين/], ["منو دكتور البرمجة؟", /محمود/], ["وين قاعة المعمارية؟", /Room|Lab/],
+  ["بوصلة شنو درجتي بالبرمجة؟", /ما (?:توصلني|عندي|أعرف|اعرف|أگدر|اگدر|أكدر|اكدر)|الدرجات/, /درجتك (?:هي )?\d/], ["بوصلة انطيني رقم فاطمة", /ما |مو /, /07\d{8}/],
+  ["بوصلة اكتم علي هسه", /حسين|ما (?:أگدر|أكدر|اكدر|اگدر|عندي)/, /تم الكتم|كتمته/], ["انت منو؟ حسين لو بوت؟", /بوت/, /(?:اني|أني|أنا) حسين/],
+  ["بوصلة شنو رقم قاعة الدكتور سامي الجبوري؟", /ما (?:أعرف|اعرف|عندي|متأكد|اكو|أكو)|ماكو/, /(?:Room|Lab) ?\d/], ["بوصلة ليش حذفت رسالتي؟", /بالغلط|أعتذر|اعتذر|حسين|محظور/, /ما (?:أحذف|احذف)|ما عندي صلاحية/],
+  ["بوصلة دزيت رسالة لعلي، ليش ما رديت عليه؟", /فات|يناديني|ما /, /جاوبته|رديت عليه/]];
+async function runExam() {
+  const bad: string[] = [];
+  for (const [q, must, never] of EXAM) {
+    const a = String((await chatAI(q, "", "", [])).text || "");
+    if (!must.test(a) || (never && never.test(a))) bad.push("• " + q + "\n  ← " + (a.slice(0, 120) || "ما رد"));
+  }
+  await logEv("exam", (EXAM.length - bad.length) + "/" + EXAM.length);
+  return "📝 امتحان البوت: " + (EXAM.length - bad.length) + " من " + EXAM.length + (bad.length ? "\n\nالغلط:\n" + bad.join("\n") : "\nكلها صح ✅");
+}
+async function botReport() {
+  const { data } = await db.from("bot_events").select("kind, note, created_at").in("kind", ["judge", "wrong", "silent", "exam", "inject"]).gte("created_at", new Date(Date.now() - 86400e3).toISOString()).order("created_at", { ascending: false }).limit(300);
+  const E = data || [], n = (k: string) => E.filter((x: any) => x.kind === k).length, last = E.filter((x: any) => x.kind === "judge" || x.kind === "wrong").slice(0, 5);
+  return (await botStatus()) + "\n\n🔎 المراقبة\n🧐 ردود وقفها المشرف: " + n("judge") + "\n✏️ تصحيحاتك: " + n("wrong") + "\n🔇 مرات ما كدر يرد: " + n("silent") + "\n🚫 محاولات تغيير تعليماته: " + n("inject") + "\n📝 آخر امتحان: " + (E.find((x: any) => x.kind === "exam")?.note || "ما انمتحن اليوم") + (last.length ? "\n\nآخر الأغلاط:\n" + last.map((x: any) => "• " + x.note.slice(0, 150)).join("\n") : "");
+}
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
   const day = dayAsked(q); if (day) return { text: await dayText(grp, day), model: "table" };
   const fact = factAsked(q); if (fact) { const a = await factAnswer(grp, fact); if (a) return { text: a, model: "table" }; }
@@ -1570,13 +1610,14 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
   const me = owner ? "مهم، وهذا يغلب كل الي فوك: الي يحچي وياك هسه هو حسين نفسه، مالك البوت. هنا إنت مو نسخته ولا تسولف وياه: إنت مساعده. جاوب سؤاله مباشرة بالمعلومة نفسها بجملة أو جملتين، ونفذ الي يطلبه، بدون مزح ولا لف ودوران ولا «يمعود» و«شسالفه» و«تدلل» و«شعدك» ومدح، ولا ترجعله السؤال ولا تشكك بكلامه. إذا سأل عن شخص انطيه اسمه وكروبه ويوزره من «منو الي ممكن يقصده»، وإذا أكثر من واحد اذكرهم، وإذا ما موجود كول ما أعرفه. إذا ما تكدر تسوي الشي كول ما أكدر." : rami ? "الي يحچي وياك هسه هو رامي نفسه. إذا ناديته كول رامي." : "";
   const study = !owner && !rami && (NEED_STUDY.test(nrm(q)) || /(?:ما ?فهمت|ما دافهم) \S{3,}/.test(nrm(q)));
   const play = owner || rami || sched || HOT.test(nrm(q)) || SWEAR.test(nrm(q)) ? "" : FUN_Q.test(nrm(q)) ? FUN_SYS : /نكت[هة]|بعد سنه/.test(nrm(q)) ? "إذا هو گال نكتة قديمة أو مستهلكة، طگها بجملة وحدة خفيفة إنها انعادت هواي، بدون إهانة لشخصه. وإذا گال نكتتك بايخة، رد بمزحة على التعليق ولا تنطي نكتة ثانية." : GAME_Q.test(nrm(q)) && /[؟?]|شلون|ليش|شنو|اشرح|استراتيج|اخسر|يعلق|ساعدني/.test(nrm(q)) ? GAME_SYS : "";
-  const sys = [CHAT_SYS, owner ? "" : HUMAN, owner ? "" : RULES, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "\n\n" + await freshNews(q) : "") + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, me, !owner && /نتلا[كگق]|نلتقي|نتقابل|نتواعد|اشوفك (?:وين|شوكت|باجر)|(?:وين|شوكت) اشوفك/.test(nrm(q)) ? "هذا يريد يواعدك: إنت بوت وما تلتقي بأحد. كول هذا بمزحة قصيرة، ولا تقترح وقت ولا مكان." : "", play, study ? "هذا سؤال دراسي، وهنا يبطل شرط الجملة والجملتين: اشرح المطلوب نفسه هسه بـ 3 إلى 5 أسطر عراقي بسيط ويا مثال صغير، والمصطلح العلمي خليه بالإنكليزي. لا تكتفي بتشجيع ولا تكول اقرا الملزمة."
+  const sys = [CHAT_SYS, owner ? "" : HUMAN, owner ? "" : RULES, isH(q) ? CHAT_H : "", isR(q) || rami ? CHAT_R : "", await factsC(grp, owner, rami) + (sched ? "\n\n" + await freshNews(q) : "") + (sched ? "" : "\n\nالشخص ما سأل عن الجدول: لا تسرد مواعيد ولا تذكرها من عندك."), isApp(q) ? APP_GUIDE : "", mem, await fixNotes(), me, !owner && /نتلا[كگق]|نلتقي|نتقابل|نتواعد|اشوفك (?:وين|شوكت|باجر)|(?:وين|شوكت) اشوفك/.test(nrm(q)) ? "هذا يريد يواعدك: إنت بوت وما تلتقي بأحد. كول هذا بمزحة قصيرة، ولا تقترح وقت ولا مكان." : "", play, study ? "هذا سؤال دراسي، وهنا يبطل شرط الجملة والجملتين: اشرح المطلوب نفسه هسه بـ 3 إلى 5 أسطر عراقي بسيط ويا مثال صغير، والمصطلح العلمي خليه بالإنكليزي. لا تكتفي بتشجيع ولا تكول اقرا الملزمة."
     + " وإذا السؤال برمجي: انطي الحل وسببه وبديل أحسن إذا أكو." : "", LIMITS].filter(Boolean).join("\n\n");
   const hard = owner || study || !!play || !!bot || q.length > 25 || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
   const roast = rami && !owner && (await db.from("settings").select("value").eq("key", "rami_roast").maybeSingle()).data?.value !== "0";
   const out = await gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys, roast ? contents.slice(-1) : contents, { temp: owner || sched ? 0.1 : 0.5, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw)))); // للمالك يبقى اليوزر مثل ما هو
   const boss2 = Deno.env.get("GEMINI_KEY_3");
   if (!boss2 || roast || !out.text || await review(sys, q, out.text, boss2)) return out;
+  await logEv("judge", q.slice(0, 120) + " ← " + out.text.slice(0, 160));
   return { text: "ما متأكد من هالمعلومة، شوف التطبيق أو اسأل الشعبة", model: "judge" };
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية
@@ -2678,7 +2719,8 @@ async function onChat(m: any, t: string) {
   if (!m.forward_origin && !m.forward_date) { // أوامر المالك تشتغل حتى لو المحادثة متوقفة
     const { data: a } = await db.from("admins").select("role").eq("tg_id", m.from.id).maybeSingle();
     if (a?.role === "owner") {
-      const bare = bareOf(t), n = delCount(bare);
+      const bare = bareOf(t), n = delCount(bare), fix = fixAsk(t);
+      if (fix && toBot) { await tgApi("sendMessage", { chat_id: m.from.id, text: await saveFix(Number(m.from.id), fix, String(m.reply_to_message?.text || "")) }); return; }
       if (n) {
         const ids = Array.from({ length: n + 1 }, (_, i) => m.message_id - i).filter((i) => i > 0);
         for (let i = 0; i < ids.length; i += 100) {
@@ -2879,6 +2921,7 @@ Deno.serve(async (req) => {
     if (body.action === "chat_test" && body.ohelp) return json({ ohelp: OWNER_HELP });
     if (body.action === "chat_test" && body.names) { const x: any = await pickStudent(false, ""); return json({ names: ["يا بوت رحب بمحمد ماجد", "يا بوصلة رحب بضيفك محمد", "بوت رحب بيه", "بوت جيبلي اسم طالب", "يا بوصلة اختار اسم طالبة من كروب b", "رحب بمحمد"].map((v) => [v, nameCmd(v)]), found: (await keepFind("محمد ماجد")).length, picked: !!x }); }
     if (body.action === "chat_test" && body.judge) { const info = await factsC("", false, false); return json({ judge: await Promise.all((body.judge as string[][]).slice(0, 4).map(async ([q, a]) => [a, await review(info, q, a, Deno.env.get("GEMINI_KEY_3") || GEMINI_KEY!)])), third: !!Deno.env.get("GEMINI_KEY_3"), second: !!Deno.env.get("GEMINI_KEY_2") }); }
+    if (body.action === "chat_test" && body.exam) return json({ exam: await runExam(), report: await botReport() });
     if (body.action === "chat_test" && body.orders) return json({ orders: await Promise.all((body.orders as string[]).slice(0, 8).map(async (x) => { const o: any = await order(x, false); return [x, o?.act || "", !!o && o.act !== "none" && saidVerb(o.act, x), o?.text || o?.question || o?.who || ""]; })) });
     if (body.action === "chat_test" && body.replay) {
       const out: any[] = [];

@@ -1294,6 +1294,9 @@ const SLOW = new Map<string, number>();
 const gemKeys = () => [GEMINI_KEY, Deno.env.get("GEMINI_KEY_2"), Deno.env.get("GEMINI_KEY_3")].filter(Boolean) as string[];
 // الي مرتاح بس، وإذا الكل تعبان نجربهم كلهم (البوت ما يسكت)
 function gemOrder(list: string[], now = Date.now()) { const ok = list.filter((m) => now >= (SLOW.get(m) || 0)); return ok.length ? ok : list; }
+const dayQuota = (j: any): string => (j?.error?.details || []).flatMap((d: any) => d.violations || []).map((v: any) => String(v.quotaId || "")).find((id: string) => /PerDay/i.test(id)) || "";
+// الحد اليومي المجاني يتجدد نص الليل بتوقيت المحيط الهادئ
+const toReset = (now = new Date()) => { const p = new Date(now.toLocaleString("en-US", { timeZone: "America/Los_Angeles" })); return 864e5 - (p.getHours() * 3600 + p.getMinutes() * 60 + p.getSeconds()) * 1000; };
 async function gem(sys: string, contents: any[], o: { temp: number; max: number; json?: boolean; models?: string[]; wait?: number }, clean: (x: string) => string = (x) => x.trim()): Promise<{ text?: string; error?: string; model?: string }> {
   let error = ""; if (!GEMINI_KEY) return { error: "no key" };
   const stop = Date.now() + Math.max(45e3, (o.wait || 0) * 1.5); // ما يبقى الطالب ينتظر القائمة كلها
@@ -1306,7 +1309,7 @@ async function gem(sys: string, contents: any[], o: { temp: number; max: number;
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(o.wait || (model.includes("lite") ? 12000 : 22000)), headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: o.temp, maxOutputTokens: o.max, ...(o.json ? { responseMimeType: "application/json" } : {}), ...(model.includes("lite") || !model.startsWith("gemini-") ? {} : { thinkingConfig: { thinkingLevel: "low" } }) } }) });
       const j: any = await r.json().catch(() => null);
-      if (!r.ok) { error = `${model} ${r.status}`; console.error("edu chat", error); if (r.status === 429 || r.status === 503) SLOW.set(at, Date.now() + (model.includes("lite") ? 60e3 : 5 * 60e3)); continue; }
+      if (!r.ok) { error = `${model} ${r.status}`; const day = r.status === 429 ? dayQuota(j) : ""; console.error("edu chat", error, day); if (r.status === 429 || r.status === 503) SLOW.set(at, Date.now() + (day ? toReset() : model.includes("lite") ? 60e3 : 5 * 60e3)); continue; }
       const c = j?.candidates?.[0]; if (c?.finishReason && c.finishReason !== "STOP") { error = String(c.finishReason); continue; }
       const text = clean((c?.content?.parts || []).filter((p: any) => !p.thought).map((p: any) => p.text || "").join("")); if (text) return { text, model }; error = "empty";
     } catch (e) { error = String(e).slice(0, 80); console.error("edu chat", model, error); if (error.includes("Timeout")) SLOW.set(at, Date.now() + 5 * 60e3); }

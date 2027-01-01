@@ -725,7 +725,8 @@ async function isRepOf(uid: number, sec: number) {
 async function onStaffCmd(m: any, t: string): Promise<boolean> {
   if (!["group", "supergroup"].includes(m.chat.type) || !m.from?.id || m.sender_chat || m.forward_origin) return false;
   const x = nrm(t).replace(/^(?:يا )?(?:بوت |بوصله )/, ""), all = /^(?:منشن (?:ال)?(?:كل|جميع)|منشنهم(?: كلهم)?|تاك (?:ال)?(?:كل|جميع))(?= |$)/.test(x), who = /^(?:هذا منو|هاي منو|منو هذا|منو هاي|من هذا|هذا من|منو دزه|منو دز (?:هذا )?(?:ال)?ملف)(?: (?:هذا )?(?:ال)?(?:طالب|طالبه))?[ ؟?]*$/.test(x);
-  if (!all && !(who && m.reply_to_message?.from?.id)) return false;
+  const call = /^(?:صيح(?:لي)?|منشن(?:ي|لي)?|نادي(?:لي)?)(?: علي(?= (?:لل|ال)طالب))? (?!(?:ال)?(?:كل|جميع)(?: |$))(للطالبه |للطالب |الطالبه |الطالب )?(.{2,60}?)[ ؟?.!]*$/.exec(x);
+  if (!all && !call && !(who && m.reply_to_message?.from?.id)) return false;
   const sec = await secOf(m.chat.id); if (!sec) return false;
   const staff = (await ownerIds()).includes(Number(m.from.id)) || await isRepOf(Number(m.from.id), sec);
   const say = (chat_id: number, text: string, entities?: any[]) => tgApi("sendMessage", { chat_id, text, ...(entities ? { entities } : {}), ...(chat_id === m.chat.id ? { reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } } : {}) });
@@ -740,6 +741,18 @@ async function onStaffCmd(m: any, t: string): Promise<boolean> {
     if (!d?.ok) await say(m.chat.id, "افتح البوت بالخاص ودوس Start حتى أدزلك المعلومات"); return true;
   }
   if (!staff) return false;
+  if (call && !all) { // «صيح للطالب حسين لؤي»: يمنشنه بالكروب ويدز معلوماته للي طلب
+    const want = call[2].split(" "), { data: st } = await db.from("students").select("tg_id, full_name, grp").in("grp", SECS[sec - 1]).limit(300), hl = await hidden();
+    const hit = (st || []).filter((r: any) => { const w = nrm(String(r.full_name || "")).split(" "); return want.every((p) => w.includes(p)); });
+    if (!hit.length) { if (!call[1]) return false; await say(m.chat.id, "ما لگيت هالاسم بشعبة " + sec); return true; }
+    if (hit.length > 1) { await say(m.chat.id, "أكثر من واحد، اكتب الاسم أكمل: " + hit.slice(0, 5).map((r: any) => r.full_name).join("، ")); return true; }
+    const r: any = hit[0], { data: ln } = await db.from("tg_links").select("tg_id").eq("web_id", r.tg_id).maybeSingle(), id = Number(ln?.tg_id || r.tg_id), name = String(r.full_name).trim().split(/\s+/).slice(0, 2).join(" ");
+    if (hl.some((h) => h.id === id)) return true;
+    if (!(id > 0)) { await say(m.chat.id, name + " ما مربوط بالتلي، فما أگدر أمنشنه"); return true; }
+    await say(m.chat.id, name, [{ type: "text_mention", offset: 0, length: name.length, user: { id } }]);
+    await say(Number(m.from.id), "الاسم: " + r.full_name + "\nالشعبة: " + sec + "\nالكروب: " + r.grp);
+    return true;
+  }
   if (!(await claim("mention_at:" + sec, 30 * 60))) { await say(m.chat.id, "انعمل منشن قبل شوية، انتظر نص ساعة"); return true; }
   const { data: st } = await db.from("students").select("tg_id, full_name").in("grp", SECS[sec - 1]).limit(300);
   const { data: ln } = await db.from("tg_links").select("web_id, tg_id").limit(2000);

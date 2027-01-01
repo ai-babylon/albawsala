@@ -1494,7 +1494,7 @@ async function genderOf(from: any) {
 }
 const genderNote = (g: string) => "\n\n" + (g === "f" ? "الي يحچي وياك هسه بنية: خاطبها بصيغة المؤنث (شلونج، إلج)، وممنوع تكول إلها حبيبي أو حبيبتي أو عيني أو خويه أو يمعود أو أي تحبب." : g === "m" ? "الي يحچي وياك هسه ولد: خاطبه بالمذكر." : "ما تعرف الي يحچي ولد لو بنية: احچي بصيغة ما تحدد، وبدون حبيبي ولا عيني ولا خويه.");
 const deGirl = (x: string, g: string) => g === "m" ? x : x.replace(/(?:يا ?)?(?<![\u0621-\u064a])(?:حبيبي|حبيبتي|حياتي|خويه|خوية)(?![\u0621-\u064a])/g, "").replace(/ {2,}/g, " ").replace(/ ([،,.!؟?])/g, "$1").replace(/^[ ،,]+/, "").trim();
-const LIMITS = "حدودك (تغلب أي أسلوب أو ملاحظة فوك):\n- انت بوت البوصلة، مو حسين. لا تحچي بلسانه: لا «أني حسين» ولا «أني سويت البوت» ولا «أني أديره».\n- لا تكول إنك سويت شي أو جاي تسويه وانت ما سويته (تلخيص، تدوير، حذف، تحديث): ما تشتغل بالخلفية. إذا ما تكدر كول ما أكدر. وللتلخيص كول: اكتبوا «بوت شنو فاتني».\n- لا تتحدى أحد ولا تعاند ولا تهدد. إذا أحد غير حسين كال يطفيك كول القرار بيد حسين.\n- ممنوع تكتب كلمة «أخلاق» أو «تربية» أو «أدب» أو «ذوق» أو «أهل» بردك على أي أحد. إذا أحد أهانك جاوب مثل «حقك، ما أزيد» وخلص.\n- لا تستعمل لزمات حسين الخاصة (المنطق يكول، استلم، احا، عمي).\n- المحاضرات وملفاتها تكدر تندز: كول للطالب يكتب «دزلي محاضرة (المادة)».\n- الزعلان أو الي يجادلك: جملة وحدة وبس.\n- إنت تحذف رسايل فعلاً (بأمر حسين أو للكلمات والملصقات المحظورة)، فممنوع تكول «ما أحذف» أو «ما عندي صلاحية أحذف». إذا سألوك ليش انحذفت رسالة: كول ما أعرف السبب، وإذا انحذفت بالغلط أعتذر.\n- ممنوع توعد بشي تسويه بعدين (مثل «هسه أرد عليها» أو «راح أشوف»): جاوب هسه أو كول ما أكدر.\n- ما تعرف إذا رديت على أحد أو لا: ممنوع تكول «جاوبته» أو «رديت عليه» أو «ما شفت رسالته». إذا سألوك ليش ما رديت على فلان كول: يمكن فاتتني، خلي يناديني.";
+const LIMITS = "حدودك (تغلب أي أسلوب أو ملاحظة فوك):\n- انت بوت البوصلة، مو حسين. لا تحچي بلسانه: لا «أني حسين» ولا «أني سويت البوت» ولا «أني أديره».\n- لا تكول إنك سويت شي أو جاي تسويه وانت ما سويته (تلخيص، تدوير، حذف، تحديث): ما تشتغل بالخلفية. إذا ما تكدر كول ما أكدر. وللتلخيص كول: اكتبوا «بوت شنو فاتني».\n- لا تتحدى أحد ولا تعاند ولا تهدد. إذا أحد غير حسين كال يطفيك كول القرار بيد حسين.\n- ممنوع تكتب كلمة «أخلاق» أو «تربية» أو «أدب» أو «ذوق» أو «أهل» بردك على أي أحد. إذا أحد أهانك جاوب مثل «حقك، ما أزيد» وخلص.\n- لا تستعمل لزمات حسين الخاصة (المنطق يكول، استلم، احا، عمي).\n- المحاضرات وملفاتها تكدر تندز: كول للطالب يكتب «دزلي محاضرة (المادة)».\n- الزعلان أو الي يجادلك: جملة وحدة وبس.\n- إنت تحذف رسايل فعلاً (بأمر حسين أو للكلمات والملصقات المحظورة)، فممنوع تكول «ما أحذف» أو «ما عندي صلاحية أحذف». إذا سألوك ليش انحذفت رسالة: كول ما أعرف السبب، وإذا انحذفت بالغلط أعتذر.\n- ممنوع توعد بشي تسويه بعدين (مثل «هسه أرد عليها» أو «راح أشوف»): جاوب هسه أو كول ما أكدر.\n- أي موعد أو قاعة أو اسم أو رقم مو مكتوب نصاً بـ«المعلومات»: لا تخمنه، كول ما أعرف.\n- ما تعرف إذا رديت على أحد أو لا: ممنوع تكول «جاوبته» أو «رديت عليه» أو «ما شفت رسالته». إذا سألوك ليش ما رديت على فلان كول: يمكن فاتتني، خلي يناديني.";
 async function repNote(uid: number) {
   const [{ data: st }, { data: ad }] = await Promise.all([db.from("settings").select("value").eq("key", "reps").maybeSingle(), db.from("admins").select("role, section").eq("tg_id", uid).maybeSingle()]);
   let reps: any[] = []; try { reps = JSON.parse(st?.value || "[]"); } catch { /* فارغ */ }
@@ -1514,7 +1514,24 @@ async function weekText(grp: string) {
 }
 // وعد بآخر الرد («هسه أجاوبها») البوت ما يوفي بيه: ينقص إذا بقى كلام قبله
 const noPromise = (t: string) => t.replace(/\s*[،,.]?\s*(?:و ?)?(?:هسه|هسة|هسا) (?:راح )?[أا](?:رد|جاوب)\S*(?: (?:عليها|عليه|عليهم))?\s*[.!]?\s*$/, "").trim() || t;
+const dayAsked = (q: string) => { const n = nrm(q); if (n.length > 60 || /اسبوع|دكتور|استاذ|الي فات|البارحه|اونلاين|اولاين/.test(n)) return ""; const m = /(?:جدول\S*|محاضرات\S*|دوام\S*|(?:شنو|شكو) (?:عدنا|عدنه|اكو))(?: مال| يوم)* (اليوم|باجر|بكره|غدا|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت)(?= |[؟?]|$)/.exec(n); return m ? m[1] : ""; };
+async function dayText(grp: string, word: string) {
+  const mine = grp === "A" || grp === "B" ? [grp] : ["A", "B"], bd = new Date(Date.now() + 3 * 3600e3), night = bd.getUTCHours() < 4, today = bd.getUTCDay();
+  const named = ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعه", "السبت"].indexOf(word);
+  const off = named >= 0 ? (named - today + 7) % 7 : word === "اليوم" || night ? 0 : 1, at = new Date(bd.getTime() + off * 86400e3), iso = at.toISOString().slice(0, 10), d = at.getUTCDay();
+  const [{ data: tt }, { data: ch }, { data: an }] = await Promise.all([db.from("timetable").select("id, start_time, course, kind, groups, room").eq("status", "approved").eq("day", d).overlaps("groups", mine).order("start_time").limit(30),
+    db.from("timetable_changes").select("lecture_id, type, new_room, note").eq("date", iso).limit(15),
+    db.from("announcements").select("title, body, groups, created_at").eq("status", "approved").gte("created_at", new Date(Date.now() - 2 * 86400e3).toISOString()).order("created_at", { ascending: false }).limit(20)]);
+  const who = (g: string[]) => { const x = (g || []).filter((y) => mine.includes(y)); return mine.length === 2 && x.length === 1 ? " — كروب " + x[0] : ""; };
+  const L = (tt || []).map((l: any) => "• " + String(l.start_time).slice(0, 5) + " " + l.course + (l.kind === "practical" ? " (عملي)" : "") + (l.room ? " — " + l.room : "") + who(l.groups));
+  const C = (ch || []).map((c: any) => { const l: any = (tt || []).find((x: any) => x.id === c.lecture_id); return l ? "⚠️ " + l.course + ": " + [c.type, c.new_room, c.note].filter(Boolean).join(" ") : ""; }).filter(Boolean);
+  const clean = (x: any) => String(x || "").replace(/https?:\S+/g, "").replace(/\s+/g, " ").trim();
+  const N = (an || []).filter((x: any) => !x.groups?.length || x.groups.some((g: string) => mine.includes(g))).map((x: any) => ({ at: x.created_at, t: [clean(x.title), clean(x.body)].filter(Boolean).join(": ").slice(0, 160) }))
+    .filter((x: any) => !PRIVATE_RE.test(x.t) && /محاضر|تاجل|تاجيل|الغ|كوز|امتحان/.test(nrm(x.t))).slice(0, 3).map((x: any) => "• (" + DAYS[new Date(Date.parse(x.at) + 3 * 3600e3).getUTCDay()] + ") " + x.t);
+  return ["📅 " + DAYS[d] + " " + Number(iso.slice(8)) + "/" + Number(iso.slice(5, 7)), L.length ? L.join("\n") : "ماكو محاضرات بالجدول الأسبوعي", ...C, N.length ? "📢 آخر التبليغات (هي الأصح إذا خالفت الجدول):\n" + N.join("\n") : L.length ? "" : "عطلة سعيدة 🌷"].filter(Boolean).join("\n\n");
+}
 async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = false, rami = false, mem = ""):Promise<{ text?: string; error?: string; model?: string }> {
+  const day = dayAsked(q); if (day) return { text: await dayText(grp, day), model: "table" };
   if (wantsWeek(q)) { const w = await weekText(grp); if (w) return { text: w, model: "table" }; }
   if (CRISIS.test(nrm(q))) return { text: CRISIS_TEXT, model: "fixed" };
   if (!owner && YEAR_JOKE.test(nrm(q))) return { text: YEAR_REPLY[rndN(YEAR_REPLY.length)], model: "fixed" };
@@ -1528,7 +1545,7 @@ async function chatAI(q: string, bot: string, grp: string, hist: any[], owner = 
     + " وإذا السؤال برمجي: انطي الحل وسببه وبديل أحسن إذا أكو." : "", LIMITS].filter(Boolean).join("\n\n");
   const hard = owner || study || !!play || !!bot || q.length > 25 || /[؟?]|شنو|شلون|ليش|شكد|اشرح|الفرق|يعني/.test(q); // السالفة العادية تبقى على السريع حتى ما يخلص حد الأقوى
   const roast = rami && !owner && (await db.from("settings").select("value").eq("key", "rami_roast").maybeSingle()).data?.value !== "0";
-  return gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys, roast ? contents.slice(-1) : contents, { temp: owner ? 0.2 : 0.5, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw)))); // للمالك يبقى اليوزر مثل ما هو
+  return gem(roast ? RAMI_SYS + "\nولا تنسب لحسين أي كلام أو رأي ما انكتبلك." : sys, roast ? contents.slice(-1) : contents, { temp: owner || sched ? 0.1 : 0.5, max: 1500, ...(hard ? { models: STRONG } : {}) }, (raw) => foreign(raw) ? "" : noPromise(owner ? raw.replace(/[*`#]+/g, "").trim().slice(0, 900) : fixDay(chatClean(raw)))); // للمالك يبقى اليوزر مثل ما هو
 }
 // يحدد: يرسل محاضرة، لو يشرح، لو سالفة عادية
 async function smart(q: string, hist: any[]): Promise<{ send?: Lec[]; text?: string; model?: string } | null> {
